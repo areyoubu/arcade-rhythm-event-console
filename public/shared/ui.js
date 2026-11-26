@@ -14,7 +14,13 @@
       for (const [k, v] of Object.entries(attrs)) {
         if (v === null || v === undefined || v === false) continue;
         if (k === 'class') n.className = v;
-        else if (k === 'style' && typeof v === 'object') Object.assign(n.style, v);
+        else if (k === 'style' && typeof v === 'object') {
+          for (const [sk, sv] of Object.entries(v)) {
+            if (sv === null || sv === undefined) continue;
+            if (sk.startsWith('--')) n.style.setProperty(sk, String(sv));
+            else n.style[sk] = sv;
+          }
+        }
         else if (k === 'dataset') Object.assign(n.dataset, v);
         else if (k.startsWith('on') && typeof v === 'function') n.addEventListener(k.slice(2).toLowerCase(), v);
         else if (k === 'html') n.innerHTML = v;
@@ -307,6 +313,32 @@
         { href: '/random', label: '随机', title: '随机选曲大屏', desc: '全屏滚动随机 · 缓停后放大曲绘与曲目信息 · 可应用到比赛', badge: 'F' },
         { href: '/pickshow', label: '选曲', title: '选手选曲展示', desc: '手机选歌器 → 选曲队列 · P1/P2/同时 · 每人 2 首或 4 首', badge: 'F' },
         { href: '/scoreboard', label: '比分条', title: '比分条', desc: '常驻比分 + P1/P2 选手牌 · 加一减一暂存确认 · 布局与分件输出', badge: 'D' },
+        { href: '/firststand', label: '直邀赛', title: 'First Stand 线下直邀赛', desc: '海选 n 进 8 · 80 血 · 按分差扣血 · 血量榜自动排名 · 血量归零标灰淘汰', badge: 'F' },
+        { href: '/offline', label: '赛程', title: '线下赛赛程', desc: 'DAY1 瑞士轮 8→4 + 复活赛 · DAY2 小组赛 + 淘汰赛 + 决赛 · 比分录入与查询 · 队伍与号位管理 · 赛程画面', badge: 'F' },
+        {
+          id: 'render-offline-d1', kind: 'render', href: '/render/offline?view=day1', label: '赛程 DAY1', title: 'Part 4 赛程画面 · DAY1',
+          desc: '整屏场景：瑞士轮战绩表 + 三轮对阵 + 复活赛排名，当前场次高亮',
+          target: 'offline', badge: 'F', nav: false, size: '1920×1080', layer: '整屏场景',
+          open: 'preview', previewHref: '/render/offline?view=day1&fit=1',
+        },
+        {
+          id: 'render-offline-d2', kind: 'render', href: '/render/offline?view=day2', label: '赛程 DAY2', title: 'Part 4 赛程画面 · DAY2',
+          desc: '整屏场景：A/B 小组积分 + 组内对阵 + 淘汰赛 G1/G2/G3 + 决赛',
+          target: 'offline', badge: 'F', nav: false, size: '1920×1080', layer: '整屏场景',
+          open: 'preview', previewHref: '/render/offline?view=day2&fit=1',
+        },
+        {
+          id: 'render-offline-match', kind: 'render', href: '/render/offline?view=match', label: '当前对局', title: 'Part 4 当前对局大屏',
+          desc: '整屏场景：当前场次 4 小局逐首分数与得分',
+          target: 'offline', badge: 'F', nav: false, size: '1920×1080', layer: '整屏场景',
+          open: 'preview', previewHref: '/render/offline?view=match&fit=1',
+        },
+        {
+          id: 'render-firststand', kind: 'render', href: '/render/firststand', label: '血量榜', title: 'First Stand 血量榜（/render/firststand）',
+          desc: '整屏场景：按剩余血量实时排名，扣血闪动、淘汰标灰沉底，底部显示当前轮对局',
+          target: 'firststand', badge: 'F', nav: false, size: '1920×1080', layer: '整屏场景',
+          open: 'preview', previewHref: '/render/firststand?preview=1&fit=1',
+        },
         {
           id: 'render-match', kind: 'render', href: '/render/match', label: '总比分', title: '总比分画面',
           desc: '独立整屏场景 · 复用直播间动态背景 · 每首曲目 / 双方成绩 / 胜负',
@@ -328,6 +360,12 @@
           desc: '整屏场景：展示 P1 / P2 / 同时的选曲，支持 2 首 / 4 首布局',
           target: 'pickshow', badge: 'F', nav: false, size: '1920×1080', layer: '整屏场景',
           open: 'preview', previewHref: '/render/pickshow?preview=1&fit=1',
+        },
+        {
+          id: 'render-audio', kind: 'render', href: '/render/audio', label: '纯音频源', title: '纯音频输出源（/render/audio）',
+          desc: 'OBS 独立音轨：播随机选曲与选曲展示预览音频（支持 ?delay= / ?volume= / ?hide=1）；画面源可加 ?mute=1 防双响',
+          target: 'audio', badge: 'F', nav: false, size: '480×120', layer: '纯音频源',
+          open: 'window',
         },
         {
           id: 'render-pick', kind: 'render', href: '/render/pick', label: '选曲二维码', title: '选曲二维码大屏',
@@ -391,6 +429,7 @@
         { href: '/people', label: '人物', title: '人物与角色', desc: '队伍 / 选手 / 解说·导播 / 赞助商统一管理，选手按队伍分组', badge: 'A' },
         { href: '/media', label: '媒体', title: '媒体库', desc: '上传 / 缩略图 / 引用检查 / 目录直投自动索引', badge: 'A' },
         { href: '/music', label: '曲库', title: '曲目库管理', desc: '曲目增改删 · 日服 / 国服定数切换 · 游戏曲目导入 · 国服公共 API 同步 · 上传 xlsx', badge: 'F' },
+        { href: '/libraries', label: '自定义曲库', title: '自定义曲库', desc: '线下赛选曲用的曲库：命名 · 加歌 · 按定数随机 · 导出长图 / A4 横版', badge: '新' },
       ],
     },
     {
@@ -938,9 +977,201 @@
     } catch (ex) { cmdError(ex, '删除签到'); return false; }
   }
 
+  /**
+   * 为数字输入框（如 CHUNITHM 定数）包装一对深灰风格上下微调箭头。
+   * 支持防浮点误差步进、min/max 限制、空值智能起跳、长按连发与键盘 ↑/↓（Shift 10 倍步进）。
+   */
+  function numberStepper(input, opts = {}) {
+    const step = Number(opts.step ?? input.step) || 1;
+    const min = opts.min !== undefined ? Number(opts.min) : (input.min !== '' ? Number(input.min) : -Infinity);
+    const max = opts.max !== undefined ? Number(opts.max) : (input.max !== '' ? Number(input.max) : Infinity);
+    const inferredDecimals = String(step).includes('.') ? String(step).split('.')[1].length : 0;
+    const decimals = opts.decimals !== undefined ? Number(opts.decimals) : inferredDecimals;
+    const factor = 10 ** decimals;
+
+    function clamp(v) {
+      let n = Math.round(v * factor) / factor;
+      if (Number.isFinite(min) && n < min) n = min;
+      if (Number.isFinite(max) && n > max) n = max;
+      return n;
+    }
+
+    function format(n) {
+      return decimals > 0 ? n.toFixed(decimals) : String(n);
+    }
+
+    function bump(dir, mult = 1) {
+      const raw = String(input.value ?? '').trim();
+      let next;
+      if (raw === '' || !Number.isFinite(Number(raw))) {
+        const fb = typeof opts.fallback === 'function' ? opts.fallback(dir) : opts.fallback;
+        if (Number.isFinite(Number(fb))) {
+          next = clamp(Number(fb));
+        } else {
+          next = clamp(dir > 0 ? (Number.isFinite(min) ? min : 0) : (Number.isFinite(max) ? max : 0));
+        }
+      } else {
+        next = clamp(Number(raw) + dir * step * mult);
+      }
+      const str = format(next);
+      if (input.value !== str) {
+        input.value = str;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+
+    function makeArrow(dir, cls, label, pathD) {
+      const btn = el('button', {
+        class: `num-arrow ${cls}`,
+        type: 'button',
+        tabIndex: -1,
+        'aria-label': label,
+        title: `${label}（按住可连续调整）`,
+        html: `<svg viewBox="0 0 8 5" aria-hidden="true"><path d="${pathD}"/></svg>`,
+      });
+
+      let holdDelay = null;
+      let holdRepeat = null;
+      let skipClick = false;
+
+      const stopHold = () => {
+        if (holdDelay) { clearTimeout(holdDelay); holdDelay = null; }
+        if (holdRepeat) { clearInterval(holdRepeat); holdRepeat = null; }
+      };
+
+      btn.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        e.preventDefault();
+        skipClick = true;
+        bump(dir);
+        stopHold();
+        holdDelay = setTimeout(() => {
+          holdRepeat = setInterval(() => bump(dir), 75);
+        }, 380);
+      });
+      btn.addEventListener('pointerup', stopHold);
+      btn.addEventListener('pointerleave', stopHold);
+      btn.addEventListener('pointercancel', stopHold);
+      btn.addEventListener('click', (e) => {
+        if (skipClick) { skipClick = false; return; }
+        e.preventDefault();
+        bump(dir);
+      });
+      return btn;
+    }
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        bump(1, e.shiftKey ? 10 : 1);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        bump(-1, e.shiftKey ? 10 : 1);
+      }
+    });
+
+    const upBtn = makeArrow(1, 'up', '增加', 'M4 0L8 5H0Z');
+    const downBtn = makeArrow(-1, 'down', '减少', 'M0 0H8L4 5Z');
+    return el('div', { class: `num-stepper${opts.className ? ` ${opts.className}` : ''}` },
+      input,
+      el('div', { class: 'num-arrows' }, upBtn, downBtn),
+    );
+  }
+
+  /**
+   * CHUNITHM 难度多选胶囊组（BAS / ADV / EXP / MAS / ULT，可选 WE）。
+   * 未选任何项表示「全部难度」；支持任意多选组合。
+   */
+  const DIFF_OPTIONS = [
+    { key: 'basic', short: 'BAS', name: 'BASIC', color: '#3fb950', ink: '#0b1b2a' },
+    { key: 'advanced', short: 'ADV', name: 'ADVANCED', color: '#f0a000', ink: '#0b1b2a' },
+    { key: 'expert', short: 'EXP', name: 'EXPERT', color: '#e53935', ink: '#ffffff' },
+    { key: 'master', short: 'MAS', name: 'MASTER', color: '#8e44e8', ink: '#ffffff' },
+    { key: 'ultima', short: 'ULT', name: 'ULTIMA', color: '#e11d74', ink: '#ffffff' },
+    { key: 'we', short: 'WE', name: "WORLD'S END", color: '#17a2b8', ink: '#ffffff' },
+  ];
+
+  function difficultyPicker(opts = {}) {
+    const {
+      selected = [],
+      includeWe = false,
+      compact = false,
+      minSelected = 0,
+      onChange = null,
+    } = opts;
+    const list = includeWe ? DIFF_OPTIONS : DIFF_OPTIONS.filter((d) => d.key !== 'we');
+    const order = list.map((d) => d.key);
+    const chosen = new Set();
+    const btns = new Map();
+
+    const root = el('div', {
+      class: `diff-multi${compact ? ' compact' : ''}`,
+      role: 'group',
+      'aria-label': '选择难度（可多选）',
+      title: '点击可多选难度；全部不选表示不限难度',
+    });
+
+    function syncDom() {
+      for (const [k, btn] of btns) {
+        const on = chosen.has(k);
+        btn.classList.toggle('on', on);
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+    }
+
+    function get() {
+      return order.filter((k) => chosen.has(k));
+    }
+
+    function set(arr, { silent = false } = {}) {
+      chosen.clear();
+      const raw = Array.isArray(arr) ? arr : String(arr || '').split(',');
+      for (const x of raw) {
+        const k = String(x || '').trim().toLowerCase();
+        if (order.includes(k)) chosen.add(k);
+      }
+      syncDom();
+      if (!silent && typeof onChange === 'function') onChange(get());
+    }
+
+    for (const d of list) {
+      const btn = el('button', {
+        class: 'diff-toggle',
+        type: 'button',
+        dataset: { diff: d.key },
+        title: `${d.name}（点击切换）`,
+        style: { '--diff-color': d.color, '--diff-ink': d.ink },
+        onclick: () => {
+          if (chosen.has(d.key)) {
+            if (chosen.size <= minSelected) return;
+            chosen.delete(d.key);
+          } else {
+            chosen.add(d.key);
+          }
+          syncDom();
+          if (typeof onChange === 'function') onChange(get());
+        },
+      }, el('span', { class: 'd-dot' }), el('span', { text: d.short }));
+      btns.set(d.key, btn);
+      root.append(btn);
+    }
+
+    set(selected, { silent: true });
+
+    return {
+      el: root,
+      get,
+      set,
+      has: (k) => chosen.has(k),
+      value: () => get().join(','),
+    };
+  }
+
   window.ui = {
     el, $, $$, clear, esc, toast, ok, warn, err, cmdError,
     modal, confirm, prompt, playerPicker, mediaPicker, guestEditor, deleteGuest,
+    numberStepper, difficultyPicker,
     topbar, mount, linkStatusBar, withBusy, sortable, poll, api,
     uploadFetch, adminToken, setAdminToken,
     CATALOG, NAV_GROUPS, NAV, featureEnabled, featureBanner,

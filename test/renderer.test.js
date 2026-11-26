@@ -134,3 +134,29 @@ test('★ 网格致谢的 columns 槽位必须能被热改（data-set-var 路径
   assert.equal(r.value, 3, 'columns 应被归一化成 number');
   overlay.clear({ target: 'credits' });
 });
+
+test('★★ 致谢模板包含赛事名称/副标题槽位，且滚动轨道居中不受 rAF transform 偏移', () => {
+  const roll = templates.get('thanksRoll');
+  const grid = templates.get('thanksGrid');
+  for (const t of [roll, grid]) {
+    const keys = (t.slots || []).map((s) => s.key);
+    assert.ok(keys.includes('eventName'), `${t.id} 应包含 eventName 槽位`);
+    assert.ok(keys.includes('subtitle'), `${t.id} 应包含 subtitle 槽位`);
+    assert.ok(t.html.includes('data-slot="eventName"'), `${t.id} HTML 必须绑定 eventName`);
+    assert.ok(t.html.includes('data-slot="subtitle"'), `${t.id} HTML 必须绑定 subtitle`);
+  }
+  // rAF 滚动会直接写 translate3d(0, -pos, 0)，轨道必须靠 margin:0 auto 居中而不是 translateX(-50%)
+  assert.match(roll.css, /\.tr-track\{[^}]*left:0;right:0;margin:0 auto/);
+  assert.ok(!/\.tr-track\{[^}]*translateX\(-50%\)/.test(roll.css),
+    'rAF 驱动滚动会覆写 transform，.tr-track 不能靠 translateX(-50%) 居中');
+
+  const r = overlay.show({
+    template: 'thanksRoll',
+    target: 'credits',
+    values: { eventName: '2026 CHUNITHM 公开赛', subtitle: '总决赛鸣谢', heading: '特别感谢', lines: [] },
+  });
+  assert.equal(r.ok, true);
+  assert.equal(overlay.getTarget('credits').slotValues.eventName, '2026 CHUNITHM 公开赛');
+  assert.equal(overlay.getTarget('credits').slotValues.subtitle, '总决赛鸣谢');
+  overlay.clear({ target: 'credits' });
+});

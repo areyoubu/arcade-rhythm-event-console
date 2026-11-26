@@ -122,7 +122,9 @@ test('★ 前端功能目录（CATALOG）指向的页面都已在服务端登记
   for (const group of CATALOG) {
     for (const item of group.items || []) {
       if (!item.href) continue;
-      if (!serverPaths.has(item.href)) missing.push(`${group.id} → ${item.href}`);
+      // href 允许带查询串（如 /render/offline?view=day1），比对时去掉
+      const pathOnly = String(item.href).split('?')[0];
+      if (!serverPaths.has(pathOnly)) missing.push(`${group.id} → ${item.href}`);
     }
   }
   assert.deepEqual(missing, [], '前端目录与服务端页面清单不一致');
@@ -380,7 +382,7 @@ test('★ 明亮风格：渲染端皮肤 + 场景背景切换 + 配套素材齐�
   assert.match(sceneBg, /light-background\.mp4/, '场景背景脚本必须切到明亮背景');
   assert.match(sceneBg, /config\.theme\.style/, '场景背景必须跟随 theme.style');
 
-  for (const f of ['render/match.html', 'render/random.html', 'render/pickshow.html', 'render/prize.html']) {
+  for (const f of ['render/match.html', 'render/random.html', 'render/pickshow.html', 'render/prize.html', 'render/offline.html']) {
     const html = readPage(f);
     assert.ok(html.includes('/shared/scene-bg.js'), `${f} 缺少背景切换脚本`);
     assert.ok(html.includes('/shared/scene-light.css'), `${f} 缺少明亮风格的样式表`);
@@ -404,7 +406,7 @@ test('★ 明亮风格：整屏场景有自己的浅色皮肤，且素材齐全'
   const css = fs.readFileSync(path.join(SHARED, 'scene-light.css'), 'utf8');
   // 场景页必须引入浅色皮肤，且覆盖到「压暗遮罩」——否则浅底会被压成脏灰
   for (const f of ['render/match.html', 'render/random.html', 'render/pickshow.html',
-    'render/prize.html', 'render/score.html', 'render/pick.html', 'render/lottery.html',
+    'render/prize.html', 'render/offline.html', 'render/score.html', 'render/pick.html', 'render/lottery.html',
     'render/castcam.html', 'cast.html']) {
     const html = f === 'cast.html' ? fs.readFileSync(path.join(PUBLIC, 'cast.html'), 'utf8') : readPage(f);
     assert.ok(html.includes('/shared/scene-light.css'), `${f} 缺少明亮皮肤样式表`);

@@ -31,8 +31,8 @@
   --cue-p1: #c07a4c;
   --cue-p2: #c2a03c;
   --cue-p3: #8a97a8;
-  --radius: 3px;
-  --radius-lg: 4px;
+  --radius: 4px;
+  --radius-lg: 6px;
   --shadow: 0 10px 34px rgba(0, 0, 0, .55);
   --font: 'Noto Sans SC', 'Microsoft YaHei', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
@@ -149,6 +149,7 @@ kbd {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .18);
   overflow: hidden;
 }
 .card > header {
@@ -168,7 +169,7 @@ kbd {
 /* ── 按钮 ───────────────────────────────────────────────── */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 6px 12px; min-height: 32px;
+  padding: 6px 13px; min-height: 32px;
   background: var(--surface-3); color: var(--text);
   border: 1px solid var(--border-strong); border-radius: var(--radius);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
@@ -233,6 +234,118 @@ select, textarea {
 }
 input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(74, 158, 255, .22); }
 input::placeholder, textarea::placeholder { color: #5e5e58; }
+/* 数字输入框不要上下微调箭头：现场录分只需要键盘输入，箭头太窄还容易误点 */
+input[type=number]::-webkit-outer-spin-button,
+input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+
+/* 定数等需要鼠标微调的数字输入框：内置深灰风格上下箭头 */
+.num-stepper {
+  display: inline-flex;
+  align-items: stretch;
+  background: #1b1c1f;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  overflow: hidden;
+  transition: border-color .12s, box-shadow .12s;
+}
+.num-stepper:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(74, 158, 255, .22);
+}
+.num-stepper > input[type=number] {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 5px 4px 5px 8px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.num-stepper > input[type=number]:focus {
+  border-color: transparent;
+  box-shadow: none;
+}
+.num-stepper .num-arrows {
+  display: flex;
+  flex-direction: column;
+  width: 22px;
+  flex: 0 0 22px;
+  border-left: 1px solid var(--border);
+  background: var(--surface-3);
+}
+.num-stepper .num-arrow {
+  flex: 1 1 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  line-height: 1;
+  user-select: none;
+  transition: background .1s, color .1s;
+}
+.num-stepper .num-arrow.up { border-bottom: 1px solid var(--border); }
+.num-stepper .num-arrow:hover { background: #42464e; color: #fff; }
+.num-stepper .num-arrow:active { background: var(--accent-dim); color: #fff; }
+.num-stepper .num-arrow svg { width: 8px; height: 5px; display: block; fill: currentColor; }
+
+/* 难度多选胶囊组（BAS / ADV / EXP / MAS / ULT / WE） */
+.diff-multi {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+}
+.diff-multi.compact { min-height: 28px; }
+.diff-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  min-height: 28px;
+  border-radius: 3px;
+  border: 1px solid var(--border-strong);
+  background: #1b1c1f;
+  color: var(--text-dim);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .02em;
+  cursor: pointer;
+  user-select: none;
+  transition: background .12s, border-color .12s, color .12s;
+}
+.diff-multi.compact .diff-toggle { padding: 3px 7px; min-height: 26px; font-size: 10.5px; }
+.diff-toggle[data-diff="basic"]    { --diff-color: #3fb950; --diff-ink: #0b1b2a; }
+.diff-toggle[data-diff="advanced"] { --diff-color: #f0a000; --diff-ink: #0b1b2a; }
+.diff-toggle[data-diff="expert"]   { --diff-color: #e53935; --diff-ink: #ffffff; }
+.diff-toggle[data-diff="master"]   { --diff-color: #8e44e8; --diff-ink: #ffffff; }
+.diff-toggle[data-diff="ultima"]   { --diff-color: #e11d74; --diff-ink: #ffffff; }
+.diff-toggle[data-diff="we"]       { --diff-color: #17a2b8; --diff-ink: #ffffff; }
+.diff-toggle .d-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--diff-color, #8e44e8);
+  flex: 0 0 auto;
+}
+.diff-toggle:hover { border-color: var(--diff-color, var(--accent)); color: var(--text); }
+.diff-toggle.on {
+  background: var(--diff-color, #8e44e8);
+  border-color: var(--diff-color, #8e44e8);
+  color: var(--diff-ink, #ffffff);
+}
+.diff-toggle.on .d-dot { background: currentColor; opacity: .85; }
+
 input[type=color] {
   width: 44px; height: 30px; padding: 2px; background: #1b1c1f;
   border: 1px solid var(--border-strong); border-radius: 3px; cursor: pointer;

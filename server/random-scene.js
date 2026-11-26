@@ -7,8 +7,10 @@
  * 结果放在共享状态 random.state：控制页 / 预览 / OBS 渲染源都能收到，
  * 不需要渲染源登录（hello 全量 + patch 都发给所有端）。
  */
+import crypto from 'node:crypto';
 import { set } from './state.js';
 import * as music from './music.js';
+import * as songLibraries from './song-libraries.js';
 import * as gameAudio from './game-audio.js';
 import * as log from './logger.js';
 
@@ -54,14 +56,17 @@ function pickedView(target) {
 }
 
 function normalizeFilters(raw = {}) {
+  const difficulties = music.parseDifficulties(raw);
   return {
     q: String(raw.q || ''),
     genre: String(raw.genre || ''),
-    difficulty: String(raw.difficulty || ''),
+    difficulty: difficulties.length ? difficulties.join(',') : String(raw.difficulty || ''),
+    difficulties,
     minLevel: raw.minLevel === null || raw.minLevel === undefined || raw.minLevel === '' ? null : Number(raw.minLevel),
     maxLevel: raw.maxLevel === null || raw.maxLevel === undefined || raw.maxLevel === '' ? null : Number(raw.maxLevel),
     cnOnly: !!raw.cnOnly,
     includeWe: !!raw.includeWe,
+    libraryId: String(raw.libraryId || '').trim(),
   };
 }
 
@@ -70,31 +75,83 @@ function randomOne(filters, exclude) {
     || music.random({ ...filters });
 }
 
+function pickKey(pick) {
+  return `${pick.song.id}:${pick.difficulty}`;
+}
+
 /**
  * 抽一首并生成滚动条。
- * @param {object} rawFilters 与 /api/music/random 相同的过滤参数
+ * @param {object} rawFilters 与 /api/music/random 相同的过滤参数；支持 libraryId 限定自定义曲库
  * @param {string} actor
  */
 export function spin(rawFilters = {}, actor = 'operator', opts = {}) {
   const filters = normalizeFilters(rawFilters);
-  const target = music.random(filters);
-  if (!target) {
-    return { ok: false, nack: { code: 'empty_pool', msg: '当前筛选条件下没有可随机曲目（可能都被 ban 或范围过窄）' } };
-  }
-
+  let target = null;
+  let library = null;
   const reel = [];
-  const exclude = new Set([target.song.id]);
-  for (let i = 0; i < REEL_SIZE; i++) {
-    if (i === TARGET_INDEX) {
-      reel.push(reelItem(target));
-      continue;
+
+  if (filters.libraryId) {
+    const resolved = songLibraries.resolvePool(filters.libraryId, filters);
+    if (!resolved.ok) return resolved;
+    const { pool } = resolved;
+    library = resolved.library;
+    if (!pool.length) {
+      return {
+        ok: false,
+        nack: { code: 'empty_pool', msg: `自定义曲库「${library.name}」在当前筛选条件下没有可随机曲目` },
+      };
     }
-    const pick = randomOne(filters, exclude);
-    if (!pick) {
-      return { ok: false, nack: { code: 'empty_pool', msg: '可随机曲目不足，无法生成完整滚动条' } };
+
+    target = pool[crypto.randomInt(pool.length)];
+    const targetKey = pickKey(target);
+    const usedKeys = new Set([targetKey]);
+
+    for (let i = 0; i < REEL_SIZE; i++) {
+      if (i === TARGET_INDEX) {
+        reel.push(reelItem(target));
+        continue;
+      }
+      const prev = reel[i - 1];
+      const prevKey = prev ? `${prev.id}:${prev.difficulty}` : '';
+      let candidates = pool.filter((p) => !usedKeys.has(pickKey(p)));
+      if (!candidates.length) {
+        usedKeys.clear();
+        candidates = pool;
+      }
+      // 曲库条目较少需重复填充滚动条时，避免相邻两张卡片重复（含目标卡前后）
+      const nextIsTarget = i === TARGET_INDEX - 1;
+      const isOk = (p) => {
+        const k = pickKey(p);
+        if (k === prevKey) return false;
+        if (nextIsTarget && k === targetKey) return false;
+        return true;
+      };
+      const avoid = candidates.filter(isOk);
+      const fallback = avoid.length ? avoid : pool.filter(isOk);
+      const sourcePool = fallback.length ? fallback : (candidates.length ? candidates : pool);
+      const pick = sourcePool[crypto.randomInt(sourcePool.length)];
+      usedKeys.add(pickKey(pick));
+      reel.push(reelItem(pick));
     }
-    exclude.add(pick.song.id);
-    reel.push(reelItem(pick));
+  } else {
+    target = music.random(filters);
+    if (!target) {
+      return { ok: false, nack: { code: 'empty_pool', msg: '当前筛选条件下没有可随机曲目（可能都被 ban 或范围过窄）' } };
+    }
+
+    const exclude = new Set([target.song.id]);
+    for (let i = 0; i < REEL_SIZE; i++) {
+      if (i === TARGET_INDEX) {
+        reel.push(reelItem(target));
+        continue;
+      }
+      const pick = randomOne(filters, exclude);
+      if (!pick) {
+        return { ok: false, nack: { code: 'empty_pool', msg: '可随机曲目不足，无法生成完整滚动条' } };
+      }
+      exclude.add(pick.song.id);
+      reel.push(reelItem(pick));
+    }
   }
 
   const picked = pickedView(target);
@@ -108,6 +165,7 @@ export function spin(rawFilters = {}, actor = 'operator', opts = {}) {
     reel,
     picked,
     audio,
+    library,
     filters,
     actor,
   };
@@ -118,6 +176,8 @@ export function spin(rawFilters = {}, actor = 'operator', opts = {}) {
     music: picked.title,
     difficulty: picked.difficulty,
     level: picked.level,
+    libraryId: library?.id || undefined,
+    libraryName: library?.name || undefined,
     filters,
     actor,
   });

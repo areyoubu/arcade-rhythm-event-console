@@ -156,11 +156,13 @@ export default function matchRoutes() {
     respond(res, match.randomPick({
       index: body.index ?? null,
       difficulty: body.difficulty || null,
+      difficulties: body.difficulties ?? null,
       genre: body.genre || '',
       minLevel: Number.isFinite(Number(body.minLevel)) && body.minLevel !== '' ? Number(body.minLevel) : null,
       maxLevel: Number.isFinite(Number(body.maxLevel)) && body.maxLevel !== '' ? Number(body.maxLevel) : null,
       cnOnly: !!body.cnOnly,
       includeWe: !!body.includeWe,
+      libraryId: String(body.libraryId || '').trim(),
     }, body.actor || 'operator'));
   });
 

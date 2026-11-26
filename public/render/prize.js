@@ -137,7 +137,7 @@
 
   arcadeWS.on('hello', (m) => apply(m?.state?.lottery?.state));
   arcadeWS.on('lottery:state', (m) => apply(m.state));
-  arcadeWS.on('open', () => arcadeWS.notify('overlay:ready', { target: 'lottery' }));
+  if (Q.get('preview') !== '1') arcadeWS.on('open', () => arcadeWS.notify('overlay:ready', { target: 'lottery' }));
   arcadeWS.start({ target: 'lottery' });
 
   console.log('[prize] ready');

@@ -21,6 +21,10 @@ import { getState } from '../server/state.js';
 const TMP_MATCH = path.join(os.tmpdir(), `lp-match-test-${process.pid}.json`);
 const TMP_SCORE = path.join(os.tmpdir(), `lp-match-score-test-${process.pid}.json`);
 const TMP_MUSIC = path.join(os.tmpdir(), `lp-match-music-test-${process.pid}.json`);
+// 配置也要隔离：现场 config.json 可能把「赛程来源」切成线下赛，
+// 那样 match 模块不写 match.ticker，用例会莫名其妙挂掉
+const TMP_CFG = path.join(os.tmpdir(), `lp-match-config-${process.pid}.json`);
+process.env.LP_CONFIG = TMP_CFG;
 process.env.LP_MATCH_FILE = TMP_MATCH;
 process.env.LP_SCORE_FILE = TMP_SCORE;
 process.env.LP_MUSIC_FILE = TMP_MUSIC;
@@ -53,7 +57,7 @@ before(async () => {
 
 after(() => {
   try { match.shutdown(); } catch { /* ignore */ }
-  for (const f of [TMP_MATCH, TMP_SCORE, TMP_MUSIC]) {
+  for (const f of [TMP_MATCH, TMP_SCORE, TMP_MUSIC, TMP_CFG]) {
     try { fs.unlinkSync(f); } catch { /* ignore */ }
   }
 });

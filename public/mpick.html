@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta http-equiv="cache-control" content="no-store">
+<title>选曲 · CHUNITHM 线下赛</title>
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  body { max-width: 680px; margin: 0 auto; padding: 18px 14px 40px; font-size: 15px; background: #181a1e; }
+  h1 { font-size: 21px; font-weight: 800; margin: 0 0 4px; padding-left: 10px; border-left: 4px solid #d9a441; }
+  .sub { color: var(--text-mute); font-size: 12.5px; margin-bottom: 14px; }
+  .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+  .side {
+    padding: 13px 10px; text-align: center; border: 1px solid var(--border-strong);
+    border-radius: 8px; font-weight: 800; background: var(--surface); cursor: pointer;
+    transition: border-color .15s, background .15s, transform .1s;
+  }
+  .side:active { transform: scale(.98); }
+  #sideA.on { border-color: #d0344e; background: rgba(208,52,78,.22); color: #fff; }
+  #sideB.on { border-color: #3d78c9; background: rgba(61,120,201,.24); color: #fff; }
+  .card {
+    border: 1px solid var(--border); border-radius: 8px; padding: 11px 12px;
+    margin-bottom: 10px; background: var(--surface);
+    display: flex; gap: 12px; align-items: center;
+    box-shadow: 0 4px 14px rgba(0,0,0,.22);
+  }
+  .card-body { flex: 1 1 auto; min-width: 0; }
+  .cover { width: 62px; height: 62px; border-radius: 6px; object-fit: cover; background: #111; border: 1px solid var(--border); flex: 0 0 auto; }
+  .card .t { font-weight: 800; font-size: 15.5px; color: var(--text); }
+  .card .m { color: var(--text-mute); font-size: 12.5px; margin-top: 3px; }
+  .card.banned { opacity: .45; filter: grayscale(.8); }
+  .card.banned .t { text-decoration: line-through; }
+  /* 高亮用浅底 + 深色字：暗色主题下 var(--ink) 是浅色，直接用会看不清 */
+  .card.final { border-color: #d9a441; background: #fff6e0; }
+  .card.final .t { color: #12233c; }
+  .card.final .m { color: #5b6b80; }
+  .card.final .tag { color: #b46a00; }
+  .card.picked { border-color: #4f9a6a; background: rgba(79,154,106,.16); }
+  .card.picked .t { color: #b7ebd0; }
+  .card.picked .m { color: #8ec9a5; }
+  .tag { font-size: 11.5px; font-weight: 800; color: var(--text-dim); white-space: nowrap; flex: 0 0 auto; }
+  .tip { font-size: 12.5px; color: var(--text-mute); margin-top: 12px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<h1>选曲</h1>
+<div class="sub" id="sub">正在载入…</div>
+<div class="sides">
+  <div class="side" id="sideA">我是 A 队</div>
+  <div class="side" id="sideB">我是 B 队</div>
+</div>
+<div id="list"></div>
+<div class="tip" id="tip"></div>
+
+<script src="/shared/ws.js"></script>
+<script>
+'use strict';
+(function () {
+  const $ = (id) => document.getElementById(id);
+  let side = localStorage.getItem('pickSide') || '';
+  let state = null;
+
+  function paintSides() {
+    $('sideA').classList.toggle('on', side === 'a');
+    $('sideB').classList.toggle('on', side === 'b');
+  }
+  $('sideA').onclick = () => { side = 'a'; localStorage.setItem('pickSide', 'a'); paintSides(); render(); };
+  $('sideB').onclick = () => { side = 'b'; localStorage.setItem('pickSide', 'b'); paintSides(); render(); };
+
+  async function post(path, body) {
+    const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await res.json().catch(() => null);
+    if (!j || !j.ok) alert(j?.nack?.msg || '操作失败');
+    await load();
+  }
+
+  function currentSeries() {
+    const m = state?.current;
+    if (!m) return { m: null, ser: null };
+    /*
+     * 选曲页要跟着「下一局要打的那局」走（currentSeries），
+     * 不能用 displaySeries —— 那是「刚结算完、还停在屏幕上」的那一局，
+     * 否则新一轮选曲会一直显示上一局的选曲结果。
+     */
+    /*
+     * 优先找「正在选曲的那一局」：提前结束选曲后 currentSeries 还是上一局，
+     * 只看 currentSeries 会显示「当前没有待选曲的对局」。
+     */
+    const withPick = (m.series || []).find((x) => x.pick && !x.done);
+    const next = m.currentSeries;
+    const ser = withPick
+      || (next && (m.series || []).find((x) => x.key === next.key))
+      || (m.series || []).find((x) => !x.done)
+      || null;
+    return { m, ser };
+  }
+
+  const card = (title, meta, cls, onClick, cover) => {
+    const d = document.createElement('div');
+    d.className = `card${cls ? ` ${cls}` : ''}`;
+    if (cover) {
+      const img = document.createElement('img');
+      img.className = 'cover';
+      img.src = cover;
+      img.alt = '';
+      d.append(img);
+    }
+    const body = document.createElement('div');
+    body.className = 'card-body';
+    body.append(Object.assign(document.createElement('div'), { className: 't', textContent: title }),
+      Object.assign(document.createElement('div'), { className: 'm', textContent: meta }));
+    d.append(body);
+    if (onClick) d.onclick = onClick;
+    return d;
+  };
+  const tag = (text) => {
+    const t = document.createElement('span');
+    t.className = 'tag';
+    t.textContent = text || '';
+    return t;
+  };
+
+  function render() {
+    const { m, ser } = currentSeries();
+    const pick = ser?.pick;
+    const list = $('list');
+    list.replaceChildren();
+    $('sideA').textContent = m?.teamA?.name ? `我是 A 队（${m.teamA.name}）` : '我是 A 队';
+    $('sideB').textContent = m?.teamB?.name ? `我是 B 队（${m.teamB.name}）` : '我是 B 队';
+    if (!m || !pick) { $('sub').textContent = '当前没有待选曲的对局'; $('tip').textContent = ''; return; }
+
+    // 换到另一局（下一轮选曲）时，清空上一局残留的本地状态，
+    // 否则上次选的歌会显示成「已确认」，导致这局点不动
+    if (window.__pickKey !== ser.key) {
+      window.__pickKey = ser.key;
+      window.__localPick = [];
+      window.__localBan = null;
+      window.__confirmed = new Set();
+    }
+
+    const selA = pick.selected?.a || [];
+    const selB = pick.selected?.b || [];
+    const phase = (pick.candidates || []).length === 4 ? 'ban' : 'select';
+
+    if (phase === 'select') {
+      const libTag = pick.library?.name ? `${pick.library.name} · ` : '';
+      const rangeTag = Array.isArray(pick.range) ? `${pick.range[0]}–${pick.range[1]} · ` : '';
+      $('sub').textContent = `${m.label || ''} · ${ser.name} · 选曲阶段（${libTag}${rangeTag}${pick.pool.length} 首可选）`;
+      const info = document.createElement('div');
+      info.className = 'sub';
+      const cA = pick.confirmed?.a ? '（已确认）' : '';
+      const cB = pick.confirmed?.b ? '（已确认）' : '';
+      info.textContent = `A 队已选 ${selA.length}/2${cA} · B 队已选 ${selB.length}/2${cB}`;
+      list.append(info);
+      if (!side) { list.append(card('先选你是哪一队', '点上面的「我是 A 队 / B 队」', '')); return; }
+
+      /*
+       * 点歌 = 本地高亮；每张卡里自带「确认」按钮，点它才真正提交这一首。
+       * 不用滑到最下面，也不会因为误触直接生效。
+       */
+      if (!window.__localPick || window.__localSide !== side) {
+        window.__localPick = [];
+        window.__localSide = side;
+      }
+      const local = window.__localPick;
+      window.__poolQuery = window.__poolQuery || '';
+
+      // 曲库条目较多时提供本地过滤（仅过滤当前候选池，绝不引入曲库外曲目）
+      if (pick.pool.length > 8) {
+        const searchBox = document.createElement('input');
+        searchBox.type = 'search';
+        searchBox.placeholder = `在当前曲库（${pick.pool.length} 首）中搜索曲名 / 曲师 / 难度…`;
+        searchBox.value = window.__poolQuery;
+        searchBox.style.marginBottom = '10px';
+        searchBox.oninput = () => {
+          window.__poolQuery = searchBox.value;
+          render();
+          const next = list.querySelector('input[type="search"]');
+          if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); }
+        };
+        list.append(searchBox);
+      }
+
+      const q = String(window.__poolQuery || '').trim().toLowerCase();
+      const visiblePool = q
+        ? pick.pool.filter((s) => `${s.title || ''} ${s.artist || ''} ${s.difficultyName || ''} ${s.levelText || ''}`.toLowerCase().includes(q))
+        : pick.pool;
+
+      if (!visiblePool.length) {
+        list.append(card('没有匹配的曲目', '当前搜索词在指定曲库内无匹配项', ''));
+      }
+
+      for (const song of visiblePool) {
+        const pickedByA = selA.some((x) => x.musicId === song.musicId && x.difficulty === song.difficulty);
+        const pickedByB = selB.some((x) => x.musicId === song.musicId && x.difficulty === song.difficulty);
+        const inLocal = local.some((x) => x.musicId === song.musicId && x.difficulty === song.difficulty);
+        const ckey = `${song.musicId}:${song.difficulty}`;
+        window.__confirmed = window.__confirmed || new Set();
+        const minePicked = (side === 'a' ? pickedByA : pickedByB) || window.__confirmed.has(ckey);
+        const cls = inLocal ? 'final' : (minePicked ? 'picked' : (pickedByA || pickedByB ? 'banned' : ''));
+        const c = card(song.title, `${song.difficultyName || ''} ${song.levelText || ''}`, cls, () => {
+          if (pickedByA || pickedByB) return;
+          const mineArr = side === 'a' ? selA : selB;
+          const i = local.findIndex((x) => x.musicId === song.musicId && x.difficulty === song.difficulty);
+          if (i >= 0) local.splice(i, 1);
+          else if (mineArr.length + local.length >= 2) { alert('最多选 2 首'); return; }
+          else local.push({ musicId: song.musicId, difficulty: song.difficulty });
+          render();
+        }, song.cover);
+        c.append(tag(inLocal ? '已选中' : (minePicked ? '✓ 已确认' : (pickedByA ? 'A 选' : (pickedByB ? 'B 选' : '')))));
+        if (inLocal) {
+          const okBtn = document.createElement('button');
+          okBtn.className = 'btn ok sm';
+          okBtn.style.marginTop = '8px';
+          okBtn.textContent = '确认选这首';
+          okBtn.onclick = async (e) => {
+            e.stopPropagation();
+            const idx = (m.series || []).findIndex((x) => x.key === ser.key);
+            okBtn.disabled = true;
+            okBtn.textContent = '发送中…';
+            let resText = '';
+            try {
+              // 先发请求：成功才变绿，失败一定弹出来（不再有「绿了但服务器没收到」）
+              const resp = await fetch('/api/offline/pick/select', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ matchId: m.id, seriesIndex: idx, side, musicId: song.musicId, difficulty: song.difficulty }),
+              });
+              resText = await resp.text();
+              const res = JSON.parse(resText || '{}');
+              if (!resp.ok || res.ok !== true) throw new Error(res?.nack?.msg || `HTTP ${resp.status}`);
+              window.__confirmed = window.__confirmed || new Set();
+              window.__confirmed.add(`${song.musicId}:${song.difficulty}`);
+              window.__localPick = (window.__localPick || []).filter((x) => !(x.musicId === song.musicId && x.difficulty === song.difficulty));
+              render();
+              await load();
+            } catch (err) {
+              okBtn.disabled = false;
+              okBtn.textContent = '确认选这首';
+              alert(`提交失败：${err.message}
+${String(resText).slice(0, 120)}`);
+            }
+          };
+          c.append(okBtn);
+        }
+        list.append(c);
+      }
+
+      $('tip').textContent = '点歌先高亮，再点卡片里的「确认选这首」提交；点已高亮的可取消';
+      return;
+    }
+
+    // BAN 阶段：同样「先高亮、卡片内确认」
+    $('sub').textContent = `${m.label || ''} · ${ser.name} · BAN 阶段`;
+    const banned = new Set([pick.bans?.a, pick.bans?.b].filter((x) => x !== null && x !== undefined));
+    const finals = new Set(pick.final || []);
+    window.__localBan = window.__localBan ?? null;
+    const myBan = side === 'a' ? pick.bans?.a : (side === 'b' ? pick.bans?.b : null);
+
+    pick.candidates.forEach((c, i) => {
+      const inLocal = window.__localBan === i;
+      const cls = banned.has(i) ? 'banned' : (finals.has(i) ? 'final' : (inLocal ? 'final' : ''));
+      const node = card(c.title, `${c.difficultyName || ''} ${c.levelText || ''}`, cls, () => {
+        if (!side) { alert('先选你是 A 队还是 B 队'); return; }
+        if (banned.has(i)) return;
+        window.__localBan = window.__localBan === i ? null : i;
+        render();
+      }, c.cover);
+      node.append(tag(pick.bans?.a === i ? 'A BAN' : (pick.bans?.b === i ? 'B BAN' : (finals.has(i) ? '选用' : (inLocal ? '待确认' : '')))));
+      if (inLocal && !banned.has(i)) {
+        const okBtn = document.createElement('button');
+        okBtn.className = 'btn danger sm';
+        okBtn.style.marginTop = '8px';
+        okBtn.textContent = '确认 BAN 这首';
+        okBtn.onclick = async (e) => {
+          e.stopPropagation();
+          const idx = (m.series || []).findIndex((x) => x.key === ser.key);
+          const prev = window.__localBan;
+          window.__localBan = null;
+          render();
+          const res = await fetch('/api/offline/pick/ban', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ matchId: m.id, seriesIndex: idx, side, index: i }),
+          }).then((x) => x.json()).catch(() => null);
+          if (!res || !res.ok) {
+            window.__localBan = prev;
+            alert(res?.nack?.msg || 'BAN 失败，请重试');
+            render();
+            return;
+          }
+          await load();
+        };
+        node.append(okBtn);
+      }
+      list.append(node);
+    });
+    $('tip').textContent = side
+      ? (myBan !== null && myBan !== undefined
+        ? '你已完成 BAN，等对方'
+        : '点一首高亮 → 点卡片里的「确认 BAN 这首」提交（每队 1 首）')
+      : '先点上面选择你的队伍，再点一首歌 BAN';
+  }
+
+  async function load() {
+    try {
+      const r = await fetch('/api/offline/public').then((x) => x.json());
+      state = r.state;
+    } catch { /* ignore */ }
+    render();
+  }
+
+  paintSides();
+  load();
+  window.arcadeWS?.watch?.('offline.state', (v) => { state = v; render(); });
+  setInterval(load, 5000);
+})();
+</script>
+</body>
+</html>

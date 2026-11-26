@@ -31,6 +31,8 @@ import * as match from './match.js';
 import * as music from './music.js';
 import * as score from './score.js';
 import * as lottery from './lottery.js';
+import * as firststand from './firststand.js';
+import * as offline from './offline.js';
 import * as randomScene from './random-scene.js';
 import * as pickshow from './pickshow.js';
 import * as gameAudio from './game-audio.js';
@@ -51,7 +53,10 @@ import scoreRoutes from './routes/score.js';
 import musicRoutes from './routes/music.js';
 import matchRoutes from './routes/match.js';
 import lotteryRoutes from './routes/lottery.js';
+import firststandRoutes from './routes/firststand.js';
+import offlineRoutes from './routes/offline.js';
 import randomRoutes from './routes/random.js';
+import songLibraryRoutes from './routes/song-libraries.js';
 import pickshowRoutes from './routes/pickshow.js';
 import gameAudioRoutes from './routes/game-audio.js';
 import sysRoutes from './routes/sys.js';
@@ -105,6 +110,12 @@ gameAudio.warmUp();
 lottery.load();
 lottery.startRelay();
 
+// 线下直邀赛（First Stand）：读回赛程、血量与对手黑名单
+firststand.load();
+
+// Part 4 线下赛（两天赛程）：读回队伍、对阵与比分
+offline.load();
+
 // ═══════════════════════════════════════════════════════════════
 // 3. HTTP 应用
 // ═══════════════════════════════════════════════════════════════
@@ -156,7 +167,10 @@ app.use('/api', scoreRoutes());
 app.use('/api', musicRoutes());
 app.use('/api', matchRoutes());
 app.use('/api', lotteryRoutes());
+app.use('/api', firststandRoutes());
+app.use('/api', offlineRoutes());
 app.use('/api', randomRoutes());
+app.use('/api', songLibraryRoutes());
 app.use('/api', pickshowRoutes());
 app.use('/api', gameAudioRoutes());
 
@@ -180,6 +194,16 @@ app.get(['/admin-setup', '/admin-setup.html'], sendAdminSetup);
 app.head(['/admin-setup', '/admin-setup.html'], sendAdminSetup);
 
 // 静态资源
+/*
+ * 线下赛模式：
+ *   · 选手扫码页 /pick        → 走线下赛选曲页 /mpick（选身份 → 4 首候选 → ban 一首）
+ *   · 选手选曲展示 /render/pickshow → 直接展示线下赛选曲画面（4 首 / BAN / 最终两首）
+ * 关掉总开关后一切照旧，普通模式的这两个页面完全不动。
+ */
+app.get('/pick', (req, res, next) => {
+  if (getConfig().offline?.enabled !== true) return next();
+  return res.redirect(302, '/mpick');
+});
 app.use('/', express.static(PUBLIC_DIR, { index: 'index.html', extensions: ['html'] }));
 app.use('/media', express.static(media.rootDir(), { maxAge: '7d', immutable: false }));
 // 曲目封面（本地 data/covers/，不提交到仓库）
@@ -337,7 +361,11 @@ hub.hubEvents.on('overlay:rendered', (client, msg) => {
   log.debug('overlay', '渲染端已渲染', { target: client.target, template: msg.template, latencyMs: latency });
 });
 hub.hubEvents.on('client:gone', (client) => {
-  if (client.isRenderer) overlay.markRendererDisconnected(client.target || 'main');
+  if (!client.isRenderer) return;
+  const tgt = client.target || 'main';
+  // 同一个 target 还有别的渲染端在线（如奖品大屏与抽奖大屏同属 lottery）时，不误报为断开
+  const stillOnline = hub.getRenderers().some((c) => (c.target || 'main') === tgt);
+  if (!stillOnline) overlay.markRendererDisconnected(tgt);
 });
 hub.hubEvents.on('client:hello', (client, msg) => {
   if (msg.audience) {
@@ -350,22 +378,27 @@ hub.hubEvents.on('cue:ack', (client, msg) => {
   const r = cue.ack(msg.cueId, client.id);
   if (!r.ok) log.debug('cue', '回执被拒', { cueId: msg.cueId, reason: r.nack?.msg });
 });
+const audioUnackedWarned = new Set();
 hub.hubEvents.on('audio:unlocked', (client) => {
   log.info('cue', `受众端音频${client.audioUnlocked ? '已解锁' : '未解锁'}`, {
     audience: client.audience,
     unackedNote: client.audioUnlocked ? undefined : '该端将听不到声音提示，视觉提示仍生效（C-REQ-564）',
   });
-  // C-REQ-567：某受众全部客户端音频未解锁 → 导播页降级建议
+  // C-REQ-567：某受众全部客户端音频未解锁 → 导播页降级建议（按受众去重）
   const { audio } = hub.audienceStats();
   for (const [aud, a] of Object.entries(audio)) {
-    if (a.total > 0 && a.unlocked === 0 && !a.warned) {
-      a.warned = true;
-      hub.toAudience(['director'], {
-        t: 'cue:alert',
-        msg: `${aud} 端全部未启用声音（${a.total} 个客户端）—— 建议改用对讲机`,
-        severity: 'warn',
-      });
-      log.warn('cue', `${aud} 端全部未启用声音`, { total: a.total });
+    if (a.total > 0 && a.unlocked === 0) {
+      if (!audioUnackedWarned.has(aud)) {
+        audioUnackedWarned.add(aud);
+        hub.toAudience(['director'], {
+          t: 'cue:alert',
+          msg: `${aud} 端全部未启用声音（${a.total} 个客户端）—— 建议改用对讲机`,
+          severity: 'warn',
+        });
+        log.warn('cue', `${aud} 端全部未启用声音`, { total: a.total });
+      }
+    } else {
+      audioUnackedWarned.delete(aud);
     }
   }
 });
@@ -473,6 +506,18 @@ configEvents.on('change', (patch, changed) => {
   }
   // 团队赛 / 单人赛切换会影响比分条上的队伍信息
   if (changed.some((p) => p.startsWith('competition.'))) match.refresh();
+
+  /*
+   * 线下赛总开关切换：立刻把三边都刷一遍。
+   * 否则「先建好赛程、后开开关」时，比赛名 / 比分条要等赛程下一次操作才会更新，
+   * 现场看起来就是「开了没反应」。
+   */
+  if (changed.some((p) => p === 'offline.enabled')) {
+    offline.broadcast();   // 会顺带刷新赛程条与比分条
+    match.refresh();       // 比赛名称（跟随 / 不跟随）立刻重算
+    score.refresh();       // 比分条数据源切换立刻生效
+    log.info('config', `线下赛模式已${getConfig().offline?.enabled ? '启用' : '关闭'}，联动已刷新`);
+  }
   // 解说页模板：整节镜像到共享状态，/cast 无需登录也能在 hello 里拿到
   if (changed.some((p) => p.startsWith('cast.'))) {
     set('config.cast', structuredClone(getConfig().cast || {}));
@@ -601,6 +646,53 @@ function registerOps() {
   H('lottery.draw', (c, a) => nackOr(lottery.draw(a?.actor || 'ws')));
   H('lottery.reset', (c, a) => nackOr(lottery.reset(a?.scope === 'all' ? 'all' : 'round', a?.actor || 'ws')));
   H('lottery.settings', (c, a) => nackOr(lottery.setSettings(a || {}, a?.actor || 'ws')));
+
+  // ── 模块 G：线下直邀赛（First Stand） ──
+  H('firststand.meta', (c, a) => nackOr(firststand.setMeta(a || {}, a?.actor || 'ws')));
+  H('firststand.addPlayer', (c, a) => nackOr(firststand.addPlayer(a || {}, a?.actor || 'ws')));
+  H('firststand.removePlayer', (c, a) => nackOr(firststand.removePlayer(a?.id, a?.actor || 'ws')));
+  H('firststand.qualifierStart', (c, a) => nackOr(firststand.startQualifier(a?.actor || 'ws')));
+  H('firststand.qualifierSong', (c, a) => nackOr(firststand.setQualifierSong(a?.index, a?.musicId, a?.difficulty, a?.actor || 'ws')));
+  H('firststand.qualifierScore', (c, a) => nackOr(firststand.setQualifierScore(a?.playerId, a?.index, a?.value, a?.actor || 'ws')));
+  H('firststand.qualifierFinish', (c, a) => nackOr(firststand.finishQualifier(a?.actor || 'ws')));
+  H('firststand.roundStart', (c, a) => nackOr(firststand.startRound(a?.actor || 'ws')));
+  H('firststand.roundSong', (c, a) => nackOr(firststand.setMatchSong(a?.matchId, a?.index, a?.musicId, a?.difficulty, a?.actor || 'ws')));
+  H('firststand.roundRandomSong', (c, a) => nackOr(firststand.randomizeSlot(a?.matchId, a?.index, a?.actor || 'ws')));
+  H('firststand.roundMirror', (c, a) => nackOr(firststand.setMirror(a?.matchId, a?.name, a?.actor || 'ws')));
+  H('firststand.roundScore', (c, a) => nackOr(firststand.setMatchScore(a?.matchId, a?.side, a?.index, a?.value, a?.actor || 'ws')));
+  H('firststand.roundSettle', (c, a) => nackOr(firststand.settleMatch(a?.matchId, a?.actor || 'ws')));
+  H('firststand.roundUndo', (c, a) => nackOr(firststand.undoMatch(a?.matchId, a?.actor || 'ws')));
+  H('firststand.roundFinish', (c, a) => nackOr(firststand.finishRound(a?.actor || 'ws')));
+  H('firststand.tiebreakStart', (c, a) => nackOr(firststand.startTiebreak(a?.actor || 'ws')));
+  H('firststand.tiebreakFinish', (c, a) => nackOr(firststand.finishTiebreak(a?.actor || 'ws')));
+  H('firststand.reset', (c, a) => nackOr(firststand.reset({ keepPlayers: a?.keepPlayers !== false, actor: a?.actor || 'ws' })));
+
+  // ── 模块 H：Part 4 线下赛 ──
+  H('offline.initTeams', (c, a) => nackOr(offline.initTeams(a?.actor || 'ws')));
+  H('offline.setTeam', (c, a) => nackOr(offline.setTeam(a?.slotId, a || {}, a?.actor || 'ws')));
+  H('offline.setPlayer', (c, a) => nackOr(offline.setPlayer(a?.slotId, a?.position, a?.playerEntityId, a?.actor || 'ws')));
+  H('offline.swissStart', (c, a) => nackOr(offline.startSwissRound(a?.actor || 'ws')));
+  H('offline.revivalStart', (c, a) => nackOr(offline.startRevival(a?.actor || 'ws')));
+  H('offline.groupsDraw', (c, a) => nackOr(offline.drawGroups(a?.actor || 'ws')));
+  H('offline.playoffsStart', (c, a) => nackOr(offline.startPlayoffs(a?.actor || 'ws')));
+  H('offline.g3Start', (c, a) => nackOr(offline.startG3(a?.actor || 'ws')));
+  H('offline.finalStart', (c, a) => nackOr(offline.startFinal(a?.actor || 'ws')));
+  H('offline.song', (c, a) => nackOr(offline.setSong(a?.matchId, a?.seriesIndex, a?.songIndex, a?.musicId, a?.difficulty, a?.actor || 'ws')));
+  H('offline.score', (c, a) => nackOr(offline.setScore(a?.matchId, a?.side, a?.seriesIndex, a?.songIndex, a?.value, a?.actor || 'ws')));
+  H('offline.openPick', (c, a) => nackOr(offline.openPick(a?.matchId, a?.seriesIndex, a?.actor || 'ws')));
+  H('offline.selectPick', (c, a) => nackOr(offline.selectPick(a?.matchId, a?.seriesIndex, a?.side, a?.musicId, a?.difficulty, a?.actor || 'ws')));
+  H('offline.unselectPick', (c, a) => nackOr(offline.unselectPick(a?.matchId, a?.seriesIndex, a?.side, a?.musicId, a?.difficulty, a?.actor || 'ws')));
+  H('offline.confirmPick', (c, a) => nackOr(offline.confirmPick(a?.matchId, a?.seriesIndex, a?.side, a?.actor || 'ws')));
+  H('offline.banPick', (c, a) => nackOr(offline.banPick(a?.matchId, a?.seriesIndex, a?.side, a?.index, a?.actor || 'ws')));
+  H('offline.setPickFinal', (c, a) => nackOr(offline.setPickFinal(a?.matchId, a?.seriesIndex, a?.indexes, a?.actor || 'ws')));
+  H('offline.settleSeries', (c, a) => nackOr(offline.settleSeries(a?.matchId, a?.seriesIndex, a?.actor || 'ws')));
+  H('offline.unsettleSeries', (c, a) => nackOr(offline.unsettleSeries(a?.matchId, a?.seriesIndex, a?.actor || 'ws')));
+  H('offline.finalizeMatch', (c, a) => nackOr(offline.finalizeMatch(a?.matchId, a?.actor || 'ws')));
+  H('offline.settle', (c, a) => nackOr(offline.settle(a?.matchId, a?.actor || 'ws')));
+  H('offline.unsettle', (c, a) => nackOr(offline.unsettle(a?.matchId, a?.actor || 'ws')));
+  H('offline.resolveTie', (c, a) => nackOr(offline.resolveTie(a?.matchId, a?.winnerSide, a?.actor || 'ws')));
+  H('offline.setCurrent', (c, a) => nackOr(offline.setCurrent(a?.matchId)));
+  H('offline.reset', (c, a) => nackOr(offline.reset({ actor: a?.actor || 'ws' })));
 
   // ── 模块 D：比分条 / 选手牌 ──
   H('score.stage', (c, a) => nackOr(score.stage(a?.side, a?.delta)));

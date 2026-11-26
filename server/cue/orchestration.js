@@ -315,11 +315,14 @@ export function bindObsEvents(obsModule) {
   }
 
   // 转场大提醒：订阅 CurrentProgramSceneChanged + SceneTransitionStarted
+  // obs-websocket v5 的 SceneTransitionStarted 不含 sceneName；演播室模式下可从 previewScene 推断目标场景
   obsModule.obsEvents.on('SceneTransitionStarted', (data) => {
-    maybeAlert(data.transitionName, data.sceneName, 'started');
+    const tr = getState().transitions;
+    const targetScene = data?.sceneName || (tr?.studioMode ? tr.previewScene : '') || '';
+    if (targetScene) maybeAlert(data?.transitionName, targetScene, 'started');
   });
   obsModule.obsEvents.on('CurrentProgramSceneChanged', (data) => {
-    maybeAlert(null, data.sceneName, 'program-changed');
+    maybeAlert(null, data?.sceneName, 'program-changed');
   });
 
   log.info('orchestration', '已订阅 OBS 事件（含转场大提醒 + 意图对账）', { events: subscribed });
@@ -329,10 +332,13 @@ export function bindObsEvents(obsModule) {
  * ★ C-REQ-583 意图对账：区分「我方宏触发的转场」与「外部手动触发的转场」，避免重复提醒。
  * silenceTransitionUntil 由 air:start / air:returned 置位 —— 只有我方宏驱动的转场才会命中。
  */
+const lastAlertAt = new Map();
 function maybeAlert(transitionName, sceneName, via) {
   const rules = getConfig().obsEvents.transitionAlerts || [];
   const rule = rules.find((r) => r.scene === sceneName);
   if (!rule) return;
+  const now = Date.now();
+  if (now - (lastAlertAt.get(sceneName) || 0) < 2000) return;
 
   if (Date.now() < silenceTransitionUntil) {
     log.debug('orchestration', '转场大提醒跳过（我方宏意图，已对账）', { scene: sceneName, via, transition: transitionName });
@@ -344,6 +350,7 @@ function maybeAlert(transitionName, sceneName, via) {
   const priority = rule.priority || 'P1';
   const requiresAck = !!rule.requiresAck;
 
+  lastAlertAt.set(sceneName, now);
   log.info('orchestration', '检测到外部转场，弹出大提醒', {
     scene: sceneName, via, transition: transitionName, priority, durationMs, requiresAck,
   });

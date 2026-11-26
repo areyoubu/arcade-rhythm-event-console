@@ -7,6 +7,22 @@
   "builtin": true,
   "slots": [
     {
+      "key": "eventName",
+      "label": "赛事名称",
+      "type": "text",
+      "required": false,
+      "maxLength": 48,
+      "placeholder": "如：2026 CHUNITHM 线下公开赛"
+    },
+    {
+      "key": "subtitle",
+      "label": "比赛名称 / 副标题",
+      "type": "text",
+      "required": false,
+      "maxLength": 60,
+      "placeholder": "如：总决赛 · 合作伙伴"
+    },
+    {
       "key": "heading",
       "label": "标题",
       "type": "text",
@@ -40,7 +56,7 @@
       "label": "强调色",
       "type": "color",
       "required": false,
-      "default": "#d9d9d9"
+      "default": "#d9a441"
     }
   ],
   "defaultAnim": {
@@ -49,13 +65,13 @@
     "durationMs": 500
   },
   "cssVars": {
-    "--tg-accent": "#d9d9d9",
-    "--tg-heading-size": "34px",
-    "--tg-name-size": "17px",
-    "--tg-cell-h": "128px",
+    "--tg-accent": "#d9a441",
+    "--tg-heading-size": "38px",
+    "--tg-name-size": "19px",
+    "--tg-cell-h": "132px",
     "--tg-cols": "4",
-    "--tg-font": "'Noto Sans SC','Microsoft YaHei',system-ui,sans-serif"
+    "--tg-font": "'ZiHuiWenYiHei','Noto Sans SC','Microsoft YaHei',system-ui,sans-serif"
   },
-  "html": "<div class=\"tg-root\" data-slot=\"accentColor\" data-slot-type=\"stylevar:--tg-accent\">\n  <div class=\"tg-heading\" data-slot=\"heading\"></div>\n  <div class=\"tg-grid\" data-slot=\"items\" data-slot-multi data-set-var=\"--tg-cols:columns\">\n    <div class=\"tg-cell\">\n      <div class=\"tg-logo\"><img src=\"{{image}}\" alt=\"{{name}}\" /><span class=\"tg-fallback\">{{name}}</span></div>\n      <div class=\"tg-name\">{{name}}</div>\n      <div class=\"tg-tier\">{{tier}}</div>\n    </div>\n  </div>\n</div>",
-  "css": ".tg-root{position:absolute;inset:0;font-family:var(--tg-font);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:40px;padding:72px 110px;box-sizing:border-box;background:rgba(8,8,9,.94);}\n.tg-heading{font-size:var(--tg-heading-size);font-weight:700;color:#f2f2ee;letter-spacing:5px;text-align:center;}\n.tg-heading:empty{display:none;}\n.tg-grid{display:grid;grid-template-columns:repeat(var(--tg-cols),minmax(0,1fr));gap:22px 28px;width:100%;max-width:1560px;max-height:76vh;overflow:hidden;}\n.tg-cell{display:flex;flex-direction:column;align-items:center;gap:9px;}\n.tg-logo{height:var(--tg-cell-h);width:100%;display:flex;align-items:center;justify-content:center;background:#121214;border:1px solid #2a2a2e;overflow:hidden;}\n.tg-logo img{max-height:76%;max-width:84%;object-fit:contain;display:none;}\n.tg-logo img.is-ready{display:block;}\n.tg-fallback{font-size:20px;font-weight:700;color:#8c8c85;text-align:center;padding:0 10px;}\n.tg-logo:has(img.is-ready) .tg-fallback{display:none;}\n.tg-name{font-size:var(--tg-name-size);font-weight:600;color:#e7e7e3;text-align:center;line-height:1.3;}\n.tg-tier{font-size:11px;font-weight:600;letter-spacing:1.5px;color:var(--tg-accent);text-transform:uppercase;}\n.tg-tier:empty{display:none;}"
+  "html": "<div class=\"tg-root\" data-slot=\"accentColor\" data-slot-type=\"stylevar:--tg-accent\">\n  <div class=\"tg-bg-grid\"></div>\n  <div class=\"tg-frame\"><i class=\"tg-c tg-tl\"></i><i class=\"tg-c tg-tr\"></i><i class=\"tg-c tg-bl\"></i><i class=\"tg-c tg-br\"></i></div>\n  <header class=\"tg-head\">\n    <span class=\"tg-brand\"><span class=\"tg-dot\"></span><b>CHUNITHM</b> · PARTNERS</span>\n    <div class=\"tg-title-wrap\">\n      <span class=\"tg-mark\"></span>\n      <span class=\"tg-ev\" data-slot=\"eventName\"></span>\n    </div>\n    <div class=\"tg-head-meta\">\n      <span class=\"tg-sub-chip\" data-slot=\"subtitle\"></span>\n      <span class=\"tg-tag\">OFFICIAL PARTNERS</span>\n    </div>\n  </header>\n  <div class=\"tg-main\">\n    <div class=\"tg-banner\">\n      <span class=\"tg-line\"></span>\n      <div class=\"tg-banner-mid\">\n        <div class=\"tg-heading\" data-slot=\"heading\"></div>\n        <div class=\"tg-banner-sub\" data-slot=\"subtitle\"></div>\n      </div>\n      <span class=\"tg-line\"></span>\n    </div>\n    <div class=\"tg-grid\" data-slot=\"items\" data-slot-multi data-set-var=\"--tg-cols:columns\">\n      <div class=\"tg-cell\">\n        <div class=\"tg-logo\"><img src=\"{{image}}\" alt=\"{{name}}\" /><span class=\"tg-fallback\">{{name}}</span></div>\n        <div class=\"tg-name\">{{name}}</div>\n        <div class=\"tg-tier\">{{tier}}</div>\n      </div>\n    </div>\n  </div>\n  <footer class=\"tg-foot\">\n    <span>CHUNITHM TOURNAMENT BROADCAST · PARTNERS &amp; SPONSORS</span>\n    <span class=\"tg-foot-ev\" data-slot=\"eventName\"></span>\n  </footer>\n</div>",
+  "css": ".tg-root{position:absolute;inset:0;font-family:var(--tg-font);overflow:hidden;background:radial-gradient(circle at 16% 50%,rgba(208,52,78,.14),transparent 42%),radial-gradient(circle at 84% 50%,rgba(61,120,201,.14),transparent 42%),radial-gradient(90% 55% at 50% 18%,rgba(217,164,65,.10),transparent 60%),rgba(8,10,14,.95);}\n.tg-bg-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.028) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.028) 1px,transparent 1px);background-size:64px 64px;mask-image:radial-gradient(ellipse at 50% 50%,#000 30%,transparent 82%);-webkit-mask-image:radial-gradient(ellipse at 50% 50%,#000 30%,transparent 82%);pointer-events:none;}\n.tg-frame{position:absolute;inset:20px;border:1px solid rgba(255,255,255,.06);pointer-events:none;z-index:2;}\n.tg-c{position:absolute;width:16px;height:16px;border:2px solid var(--tg-accent);opacity:.78;}\n.tg-tl{left:-1px;top:-1px;border-right:0;border-bottom:0;}\n.tg-tr{right:-1px;top:-1px;border-left:0;border-bottom:0;}\n.tg-bl{left:-1px;bottom:-1px;border-right:0;border-top:0;}\n.tg-br{right:-1px;bottom:-1px;border-left:0;border-top:0;}\n.tg-head{position:absolute;left:56px;right:56px;top:36px;height:64px;z-index:5;display:flex;align-items:center;gap:18px;padding:0 22px;border-radius:8px;overflow:hidden;background:linear-gradient(90deg,rgba(10,11,14,.94),rgba(16,18,24,.70));border:1px solid rgba(255,255,255,.15);box-shadow:0 12px 32px rgba(0,0,0,.34);}\n.tg-head:before{content:'';position:absolute;left:-1px;top:-1px;bottom:-1px;width:4px;background:linear-gradient(180deg,#d0344e,var(--tg-accent),#3d78c9);}\n.tg-brand{display:inline-flex;align-items:center;gap:9px;font-family:ui-monospace,Consolas,monospace;font-size:12px;font-weight:700;letter-spacing:2.4px;color:#8e95a3;white-space:nowrap;}\n.tg-dot{width:7px;height:7px;background:var(--tg-accent);flex:0 0 auto;}\n.tg-brand b{color:#ffffff;font-weight:800;}\n.tg-title-wrap{display:flex;align-items:center;gap:12px;min-width:0;flex:1;}\n.tg-mark{width:4px;height:24px;background:var(--tg-accent);flex:0 0 auto;}\n.tg-ev{font-size:25px;font-weight:800;letter-spacing:.5px;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}\n.tg-title-wrap:not(:has(.tg-ev:not(:empty))) .tg-mark{display:none;}\n.tg-head-meta{display:flex;align-items:center;gap:10px;flex:0 0 auto;}\n.tg-sub-chip{font-size:14px;font-weight:700;color:#c7ccd6;padding:5px 14px;border-radius:4px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);white-space:nowrap;max-width:360px;overflow:hidden;text-overflow:ellipsis;}\n.tg-sub-chip:empty{display:none;}\n.tg-tag{font-family:ui-monospace,Consolas,monospace;font-size:12px;font-weight:800;letter-spacing:2px;padding:6px 14px;border-radius:4px;background:rgba(217,164,65,.14);border:1px solid rgba(217,164,65,.48);color:var(--tg-accent);white-space:nowrap;}\n.tg-main{position:absolute;left:56px;right:56px;top:116px;bottom:78px;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:32px;padding:0 24px;}\n.tg-banner{display:flex;align-items:center;gap:24px;width:100%;max-width:1660px;}\n.tg-line{flex:1;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.22),transparent);}\n.tg-banner-mid{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;}\n.tg-heading{font-size:var(--tg-heading-size);font-weight:900;color:#ffffff;letter-spacing:6px;line-height:1.15;}\n.tg-heading:empty{display:none;}\n.tg-banner-sub{font-size:16px;font-weight:600;color:#9ea5b3;letter-spacing:2px;}\n.tg-banner-sub:empty{display:none;}\n.tg-grid{display:grid;grid-template-columns:repeat(var(--tg-cols),minmax(0,1fr));gap:24px 26px;width:100%;max-width:1660px;max-height:690px;overflow:hidden;}\n.tg-cell{position:relative;display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 16px 15px;border-radius:10px;background:linear-gradient(180deg,rgba(16,18,24,.92),rgba(10,11,14,.86));border:1px solid rgba(255,255,255,.14);box-shadow:0 16px 38px rgba(0,0,0,.38);overflow:hidden;}\n.tg-cell:before{content:'';position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,transparent,var(--tg-accent),transparent);}\n.tg-logo{height:var(--tg-cell-h);width:100%;display:flex;align-items:center;justify-content:center;border-radius:6px;background:rgba(255,255,255,.038);border:1px solid rgba(255,255,255,.08);overflow:hidden;}\n.tg-logo img{max-height:78%;max-width:86%;object-fit:contain;display:none;}\n.tg-logo img.is-ready{display:block;}\n.tg-fallback{font-size:21px;font-weight:800;color:#8e95a3;text-align:center;padding:0 12px;}\n.tg-logo:has(img.is-ready) .tg-fallback{display:none;}\n.tg-name{font-size:var(--tg-name-size);font-weight:800;color:#ffffff;text-align:center;line-height:1.28;}\n.tg-name:empty{display:none;}\n.tg-tier{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;font-weight:800;letter-spacing:1.5px;color:var(--tg-accent);text-transform:uppercase;padding:3px 12px;border-radius:4px;background:rgba(217,164,65,.13);border:1px solid rgba(217,164,65,.42);}\n.tg-tier:empty{display:none;}\n.tg-foot{position:absolute;left:56px;right:56px;bottom:32px;height:38px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 18px;border-radius:6px;background:linear-gradient(90deg,rgba(10,11,14,.74),rgba(10,11,14,.46));border:1px solid rgba(255,255,255,.10);font-family:ui-monospace,Consolas,monospace;font-size:11.5px;font-weight:700;letter-spacing:1.4px;color:#8e95a3;}\n.tg-foot-ev{color:var(--tg-accent);}"
 }

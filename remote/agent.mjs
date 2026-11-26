@@ -21,11 +21,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
-import { isAllowed, normalizeIp } from './policy.mjs';
+import { createPolicyMatcher, exportPolicy, normalizeIp } from './policy.mjs';
 import { boolOf, numOf, loadJsonFile } from './common.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const VERSION = 'arcade-agent/1.0';
+const VERSION = 'arcade-agent/2.0';
 
 export const DEFAULT_CONFIG = {
   edgeUrl: '',
@@ -103,6 +103,8 @@ export function validateConfig(input) {
  */
 export function startAgent(input) {
   const config = validateConfig(input);
+  let policySpec = input?.policy && typeof input.policy === 'object' ? input.policy : exportPolicy();
+  let policyMatcher = createPolicyMatcher(policySpec);
   const local = new URL(config.localUpstream);
   const localHttps = local.protocol === 'https:';
   const localBase = local.pathname.replace(/\/+$/, '');
@@ -169,7 +171,7 @@ export function startAgent(input) {
       connectedAt = Date.now();
       lastError = '';
       log(`已连接 Edge：${config.edgeUrl}`);
-      send({ type: 'ready', version: VERSION, protocol: 1 });
+      send({ type: 'ready', version: VERSION, protocol: 2, policy: policySpec });
     });
 
     socket.on('message', (raw) => {
@@ -233,7 +235,7 @@ export function startAgent(input) {
     let url;
     try { url = new URL(rawPath, 'http://local'); }
     catch { return sendError(id, 400, 'bad_path', '请求路径不合法'); }
-    if (!isAllowed(method, url.pathname)) {
+    if (!policyMatcher.isAllowed(method, url.pathname)) {
       return sendError(id, 404, 'not_allowed', '该路径不在公网开放范围');
     }
     if (inFlight.size >= config.concurrency) {
@@ -347,6 +349,12 @@ export function startAgent(input) {
       clearTimeout(reconnectTimer);
       abortAll();
       try { ws?.close(1000, 'agent stopping'); } catch { /* ignore */ }
+    },
+    updatePolicy(nextSpec) {
+      if (!nextSpec || typeof nextSpec !== 'object') return false;
+      policySpec = nextSpec;
+      policyMatcher = createPolicyMatcher(policySpec);
+      return send({ type: 'policy', policy: policySpec });
     },
     status() {
       return {

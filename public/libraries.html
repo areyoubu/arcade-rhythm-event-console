@@ -1,0 +1,826 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>自定义曲库 · CHUNITHM 赛事控制台</title>
+<link rel="stylesheet" href="/shared/font.css">
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  .libs-wrap {
+    display: grid;
+    grid-template-columns: 310px minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+  }
+  @media (max-width: 980px) {
+    .libs-wrap { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  .lib-item {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    transition: background .12s;
+  }
+  .lib-item:hover { background: rgba(255, 255, 255, .03); }
+  .lib-item.on {
+    background: rgba(74, 158, 255, .12);
+    box-shadow: inset 3px 0 0 var(--accent);
+    font-weight: 700;
+  }
+  .lib-item .lib-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13.5px;
+  }
+  .lib-item .cnt {
+    flex: 0 0 auto;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-mute);
+  }
+
+  .create-bar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 10px 12px;
+    border-top: 1px solid var(--border);
+    background: var(--surface-2);
+  }
+  .create-bar input { flex: 1 1 auto; min-width: 0; }
+
+  /* 详情头部操作 */
+  .head-tools {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .head-tools input { width: 170px; }
+
+  /* 分区工具条 */
+  .tool-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    margin-bottom: 12px;
+  }
+  .tool-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .tool-label {
+    flex: 0 0 84px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-dim);
+  }
+  .tool-sep { height: 1px; background: var(--border); }
+  .tool-row input[type=number] { width: 84px; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .tool-row .num-stepper { width: 96px; min-height: 31px; }
+  .tool-row .num-stepper input[type=number] { width: 100%; }
+  .tool-row select { width: auto; min-width: 108px; }
+  .usage-tag {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--text-mute);
+    margin-left: auto;
+  }
+
+  /* 导出进度：真实任务进度，不再是“点完干等” */
+  .export-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: rgba(0, 0, 0, .18);
+  }
+  .export-progress[hidden] { display: none !important; }
+  .export-progress-top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .export-progress-top .msg { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .export-progress-top .pct { flex: 0 0 auto; font-family: var(--mono); font-weight: 800; color: var(--accent); }
+  .export-bar {
+    position: relative;
+    height: 6px;
+    background: var(--surface-3);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .export-bar > i {
+    display: block;
+    height: 100%;
+    width: 0;
+    border-radius: 99px;
+    background: linear-gradient(90deg, var(--accent-dim), var(--accent));
+    transition: width .25s ease;
+  }
+  /* PNG 编码阶段 sharp 不回报细粒度进度：用流光表示仍在工作，避免看起来卡住 */
+  .export-progress.running .export-bar::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, .28) 45%, transparent 90%);
+    transform: translateX(-100%);
+    animation: export-shimmer 1.25s linear infinite;
+  }
+  @keyframes export-shimmer {
+    to { transform: translateX(100%); }
+  }
+  .export-progress.done .export-bar > i { background: var(--ok); }
+  .export-progress.error { border-color: rgba(192, 76, 76, .55); }
+  .export-progress.error .export-bar > i { background: var(--danger); }
+
+  /* 曲目列表与搜索结果行：对齐封面 + 曲名/曲师 + 彩色难度胶囊 + 操作 */
+  .track-list {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    background: rgba(0, 0, 0, .14);
+  }
+  .track-head {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) 156px 56px;
+    gap: 12px;
+    align-items: center;
+    padding: 7px 12px;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-mute);
+  }
+  .track-head span:nth-child(3) { text-align: center; }
+  .track-head span:nth-child(4) { text-align: right; }
+
+  .songline {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) 156px 56px;
+    gap: 12px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    align-items: center;
+  }
+  .songline:last-child { border-bottom: 0; }
+  .songline:hover { background: rgba(255, 255, 255, .025); }
+
+  .songline.search-row {
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+  }
+
+  .cover-thumb {
+    width: 42px;
+    height: 42px;
+    border-radius: 5px;
+    object-fit: cover;
+    background: var(--surface-3);
+    border: 1px solid var(--border-strong);
+    display: block;
+  }
+  .cover-ph {
+    width: 42px;
+    height: 42px;
+    border-radius: 5px;
+    background: var(--surface-3);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-mute);
+    font-size: 16px;
+  }
+  .track-meta { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .track-meta .t {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .track-meta .a {
+    font-size: 11.5px;
+    color: var(--text-mute);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .diff-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, .18);
+  }
+  .diff-badge .lv { font-size: 13px; font-weight: 900; }
+
+  .diff-picks { display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; }
+  .diff-add {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, .2);
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+    cursor: pointer;
+    transition: filter .12s, transform .1s;
+  }
+  .diff-add:hover { filter: brightness(1.12); }
+  .diff-add:active { transform: scale(.96); }
+
+  .songline > .btn { justify-self: end; }
+  .section-sub {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 12px 0 6px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-dim);
+  }
+</style>
+</head>
+<body>
+<script src="/shared/format.js"></script>
+<script src="/shared/ui.js"></script>
+<script src="/shared/ws.js"></script>
+<script>
+'use strict';
+(function () {
+  const ui = window.ui;
+  const page = ui.mount({
+    current: '/libraries',
+    title: '自定义曲库',
+    subtitle: '线下赛选曲用：命名 · 加歌 · 按定数随机 · 导出带曲绘长图 / A4 横版',
+  });
+  const host = page || document.body;
+
+  const el = ui.el;
+  const DIFF_COLORS = {
+    basic: '#3fb950',
+    advanced: '#f0a000',
+    expert: '#e53935',
+    master: '#8e44e8',
+    ultima: '#e11d74',
+    we: '#b04ad9',
+  };
+  const DIFF_NAMES = {
+    basic: 'BASIC',
+    advanced: 'ADVANCED',
+    expert: 'EXPERT',
+    master: 'MASTER',
+    ultima: 'ULTIMA',
+    we: "WORLD'S END",
+  };
+
+  function contrastInk(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+    if (!m) return '#ffffff';
+    const n = parseInt(m[1], 16);
+    const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+    return lum > 0.62 ? '#0b1b2a' : '#ffffff';
+  }
+
+  function coverEl(src) {
+    if (!src) return el('div', { class: 'cover-ph', text: '♪' });
+    const img = el('img', { class: 'cover-thumb', src, alt: '', loading: 'lazy' });
+    img.onerror = () => img.replaceWith(el('div', { class: 'cover-ph', text: '♪' }));
+    return img;
+  }
+
+  function fmtLevel(lv, diff, rawText) {
+    if (diff === 'we') return String(rawText || 'WE');
+    const n = Number(lv);
+    return Number.isFinite(n) && n > 0 ? n.toFixed(1) : String(rawText || '—');
+  }
+
+  let LIBS = [];
+  let CUR = null;
+  let LAST_SEARCH = null;
+
+  async function apiJson(path, opt = {}) {
+    const { method = 'GET', body = null } = opt;
+    const r = await ui.api(path, { method, body, quiet: true });
+    if (r && r.ok === false) throw new Error(r.nack?.msg || '请求失败');
+    return r || { ok: true };
+  }
+
+  // ── 左侧：曲库列表 ──
+  const listCard = el('section', { class: 'card' });
+  const listHead = el('header', null,
+    el('span', { text: '曲库列表' }),
+    el('span', { class: 'spacer' }),
+    el('span', { class: 'sub', id: 'libTotal', text: '0 个' }),
+  );
+  const listBox = el('div', { class: 'body flush' });
+  const nameInput = el('input', { type: 'text', placeholder: '新曲库名称，如 DAY1 曲库' });
+  const createBtn = el('button', {
+    class: 'btn sm ok', type: 'button', text: '新建',
+    onclick: () => ui.withBusy(createBtn, async () => {
+      const name = nameInput.value.trim();
+      if (!name) { ui.warn('先填写曲库名称'); nameInput.focus(); return; }
+      try {
+        const res = await apiJson('/api/song-libraries', { method: 'POST', body: { name } });
+        ui.ok(`已创建「${name}」`);
+        nameInput.value = '';
+        await refresh(res.library?.id);
+      } catch (e) { ui.cmdError(e, '新建曲库'); }
+    }),
+  });
+  nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') createBtn.click(); });
+  listCard.append(listHead, listBox, el('div', { class: 'create-bar' }, nameInput, createBtn));
+
+  // ── 右侧：空态指引 ──
+  const guideCard = el('section', { class: 'card' });
+  guideCard.append(
+    el('header', null, el('span', { text: '使用说明' })),
+    el('div', { class: 'body' },
+      el('ol', {
+        class: 'muted',
+        style: { margin: '0', paddingLeft: '20px', lineHeight: '2', fontSize: '13px' },
+        html: `
+          <li>在左侧输入名称新建曲库（例如 DAY1 / DAY2 曲库）</li>
+          <li>选中曲库后，可通过「搜索加歌」选择任意难度加入，或用「按定数随机」批量抽选</li>
+          <li>每个曲库可单独切换日服 / 国服定数口径，并一键绑定为 DAY1 / DAY2 线下赛曲库</li>
+          <li>支持导出带曲绘、曲师与彩色难度定数徽章的长图 PNG / A4 横版分页 / SVG</li>
+        `,
+      }),
+    ),
+  );
+
+  // ── 右侧：详情面板 ──
+  const detailCard = el('section', { class: 'card', style: { display: 'none' } });
+  const dTitle = el('span', { text: '—' });
+  const dSub = el('span', { class: 'sub', text: '' });
+  const renameInput = el('input', { type: 'text', placeholder: '重命名' });
+  const copyIdBtn = el('button', {
+    class: 'btn ghost sm', type: 'button', text: '复制 ID',
+    onclick: async () => {
+      if (!CUR) return;
+      try { await navigator.clipboard?.writeText(CUR.id); ui.ok(`已复制：${CUR.id}`); }
+      catch { ui.warn(`曲库 ID：${CUR.id}`); }
+    },
+  });
+  const renameBtn = el('button', {
+    class: 'btn ghost sm', type: 'button', text: '改名',
+    onclick: () => ui.withBusy(renameBtn, async () => {
+      if (!CUR || !renameInput.value.trim()) return;
+      try {
+        await apiJson(`/api/song-libraries/${CUR.id}`, { method: 'PATCH', body: { name: renameInput.value.trim() } });
+        ui.ok('曲库名称已更新');
+        await refresh();
+      } catch (e) { ui.cmdError(e, '改名'); }
+    }),
+  });
+  const delLibBtn = el('button', {
+    class: 'btn ghost sm danger', type: 'button', text: '删除曲库',
+    onclick: async () => {
+      if (!CUR) return;
+      const yes = await ui.confirm({ title: '删除曲库', message: `确定删除「${CUR.name}」？内含曲目清单将一并删除。`, danger: true, confirmText: '删除' });
+      if (!yes) return;
+      try {
+        await apiJson(`/api/song-libraries/${CUR.id}`, { method: 'DELETE' });
+        ui.ok(`已删除「${CUR.name}」`);
+        CUR = null;
+        detailCard.style.display = 'none';
+        guideCard.style.display = '';
+        await refresh();
+      } catch (e) { ui.cmdError(e, '删除曲库'); }
+    },
+  });
+
+  const dHead = el('header', null,
+    dTitle, dSub, el('span', { class: 'spacer' }),
+    el('div', { class: 'head-tools' }, renameInput, renameBtn, copyIdBtn, delLibBtn),
+  );
+  const dBody = el('div', { class: 'body' });
+  detailCard.append(dHead, dBody);
+
+  // 用途绑定 & 工具区
+  const usageHint = el('span', { class: 'usage-tag', text: '' });
+  async function loadUsage() {
+    try {
+      const cfg = await ui.api('/api/config', { quiet: true });
+      const m = cfg?.config?.offline || {};
+      usageHint.textContent = `当前绑定：DAY1=${m.libDay1 || '未设'} · DAY2=${m.libDay2 || '未设'}`;
+    } catch { /* ignore */ }
+  }
+
+  const goRandomBtn = el('a', {
+    class: 'btn sm primary',
+    id: 'goRandomBtn',
+    href: '/random',
+    text: '去随机大屏抽本库 →',
+  });
+  const useRow = el('div', { class: 'tool-row' },
+    el('span', { class: 'tool-label', text: '赛事联动' }),
+    goRandomBtn,
+    el('button', {
+      class: 'btn sm ghost', type: 'button', text: '设为 DAY1 曲库',
+      onclick: async () => {
+        if (!CUR) return;
+        try {
+          await apiJson('/api/config', { method: 'POST', body: { patch: { 'offline.libDay1': CUR.id } } });
+          await loadUsage();
+          ui.ok(`已将「${CUR.name}」设为 DAY1 曲库`);
+        } catch (e) { ui.cmdError(e, '设置 DAY1 曲库'); }
+      },
+    }),
+    el('button', {
+      class: 'btn sm ghost', type: 'button', text: '设为 DAY2 曲库',
+      onclick: async () => {
+        if (!CUR) return;
+        try {
+          await apiJson('/api/config', { method: 'POST', body: { patch: { 'offline.libDay2': CUR.id } } });
+          await loadUsage();
+          ui.ok(`已将「${CUR.name}」设为 DAY2 曲库`);
+        } catch (e) { ui.cmdError(e, '设置 DAY2 曲库'); }
+      },
+    }),
+    usageHint,
+  );
+
+  // 搜索加歌
+  const searchInput = el('input', { type: 'search', placeholder: '搜索曲名 / 曲师（支持点击任意难度加入）' });
+  searchInput.style.flex = '1 1 220px';
+  const searchResultsHost = el('div', null);
+
+  function renderSearchResults(items) {
+    ui.clear(searchResultsHost);
+    if (!items) return;
+    searchResultsHost.append(
+      el('div', { class: 'section-sub' },
+        el('span', { text: `搜索结果（${items.length} 首）` }),
+        el('button', { class: 'btn ghost sm', type: 'button', text: '收起', onclick: () => { LAST_SEARCH = null; ui.clear(searchResultsHost); } }),
+      ),
+    );
+    if (!items.length) {
+      searchResultsHost.append(el('div', { class: 'muted small', style: { padding: '8px 0' }, text: '没有匹配的曲目' }));
+      return;
+    }
+    const list = el('div', { class: 'track-list' });
+    for (const s of items) {
+      const diffs = s.difficulties || {};
+      const keys = ['basic', 'advanced', 'expert', 'master', 'ultima'].filter((k) => diffs[k] !== undefined);
+      const btns = keys.map((k) => {
+        const bg = DIFF_COLORS[k] || '#8e44e8';
+        const btn = el('button', {
+          class: 'diff-add', type: 'button',
+          style: { background: bg, color: contrastInk(bg) },
+          text: `+ ${DIFF_NAMES[k]?.slice(0, 3) || k.toUpperCase()} ${fmtLevel(diffs[k], k)}`,
+          title: `加入 ${DIFF_NAMES[k] || k} ${fmtLevel(diffs[k], k)}`,
+          onclick: async () => {
+            try {
+              const res = await apiJson(`/api/song-libraries/${CUR.id}/songs`, {
+                method: 'POST',
+                body: { songs: [{ musicId: s.id, difficulty: k }], source: CUR.source || 'jp' },
+              });
+              ui.ok(res.added ? `已加入：${s.name} (${DIFF_NAMES[k]})` : '该曲目与难度已在曲库中');
+              await refresh();
+            } catch (e) { ui.cmdError(e, '加入曲目'); }
+          },
+        });
+        return btn;
+      });
+      list.append(el('div', { class: 'songline search-row' },
+        coverEl(s.cover),
+        el('div', { class: 'track-meta' },
+          el('div', { class: 't', text: s.name || '' }),
+          el('div', { class: 'a', text: s.artist || '—' }),
+        ),
+        el('div', { class: 'diff-picks' }, btns),
+      ));
+    }
+    searchResultsHost.append(list);
+  }
+
+  const searchBtn = el('button', {
+    class: 'btn sm primary', type: 'button', text: '搜索',
+    onclick: () => ui.withBusy(searchBtn, async () => {
+      try {
+        const r = await apiJson(`/api/music?q=${encodeURIComponent(searchInput.value.trim())}&limit=30`);
+        LAST_SEARCH = r.items || [];
+        renderSearchResults(LAST_SEARCH);
+      } catch (e) { ui.cmdError(e, '搜索曲目'); }
+    }),
+  });
+  searchInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') searchBtn.click(); });
+  const searchRow = el('div', { class: 'tool-row' },
+    el('span', { class: 'tool-label', text: '搜索加歌' }),
+    searchInput,
+    searchBtn,
+  );
+
+  // 按定数随机
+  const rmin = el('input', { type: 'number', value: '14.7', step: '0.1', min: '1', max: '16' });
+  const rmax = el('input', { type: 'number', value: '15.1', step: '0.1', min: '1', max: '16' });
+  const rminBox = ui.numberStepper(rmin, {
+    step: 0.1, min: 1, max: 16, decimals: 1,
+    fallback: () => (rmax.value !== '' ? Number(rmax.value) : 14.0),
+  });
+  const rmaxBox = ui.numberStepper(rmax, {
+    step: 0.1, min: 1, max: 16, decimals: 1,
+    fallback: () => (rmin.value !== '' ? Number(rmin.value) : 15.0),
+  });
+  const rcount = el('input', { type: 'number', value: '10', min: '1', max: '100' });
+  rcount.style.width = '72px';
+  const rdiff = ui.difficultyPicker({ selected: ['master'], compact: true });
+  const rsource = el('select', null,
+    el('option', { value: 'jp', text: '日服定数' }),
+    el('option', { value: 'cn', text: '国服定数' }),
+  );
+  const rcnOnly = el('input', { type: 'checkbox', id: 'randCnOnly' });
+  const rcnLabel = el('label', {
+    class: 'check',
+    style: { margin: '0 2px', fontSize: '12px', gap: '5px', whiteSpace: 'nowrap' },
+    title: '勾选后只从国服已配信曲目中随机抽取',
+  }, rcnOnly, el('span', { class: 'label', text: '仅国服曲目' }));
+  const randBtn = el('button', {
+    class: 'btn sm', type: 'button', text: '随机加入',
+    onclick: () => ui.withBusy(randBtn, async () => {
+      try {
+        const diffs = rdiff.get();
+        const r = await apiJson(`/api/song-libraries/${CUR.id}/random`, {
+          method: 'POST',
+          body: {
+            min: Number(rmin.value), max: Number(rmax.value),
+            count: Number(rcount.value), source: rsource.value,
+            difficulties: diffs,
+            cnOnly: rcnOnly.checked,
+          },
+        });
+        await apiJson(`/api/song-libraries/${CUR.id}`, { method: 'PATCH', body: { source: rsource.value } });
+        const diffTag = diffs.length ? diffs.map((k) => k.slice(0, 3).toUpperCase()).join('/') : '全难度';
+        ui.ok(`已加入 ${r.added} 首（${diffTag}，${rcnOnly.checked ? '仅国服，' : ''}候选池 ${r.poolSize} 首）`);
+        await refresh();
+      } catch (e) { ui.cmdError(e, '随机加入'); }
+    }),
+  });
+  const randRow = el('div', { class: 'tool-row' },
+    el('span', { class: 'tool-label', text: '按定数随机' }),
+    rminBox, el('span', { class: 'muted small', text: '~' }), rmaxBox,
+    rcount, el('span', { class: 'muted small', text: '首' }),
+    rdiff.el, rsource, rcnLabel, randBtn,
+  );
+
+  // 导出图片
+  const exTitle = el('input', { type: 'text', placeholder: '图片标题（默认取曲库名）' });
+  const exSub = el('input', { type: 'text', placeholder: '赛事副标题，如：苏锡常镇 4TH · DAY1' });
+  exTitle.style.flex = '1 1 180px';
+  exSub.style.flex = '1 1 240px';
+  function exportUrl(layout, pageNo, format) {
+    const qs = new URLSearchParams({ layout, page: String(pageNo || 1), format: format || 'png' });
+    if (exTitle.value.trim()) qs.set('title', exTitle.value.trim());
+    if (exSub.value.trim()) qs.set('subtitle', exSub.value.trim());
+    const t = ui.adminToken?.();
+    if (t) qs.set('token', t);
+    return `/api/song-libraries/${CUR.id}/export?${qs.toString()}`;
+  }
+
+  const exportMsg = el('span', { class: 'msg', text: '' });
+  const exportPct = el('span', { class: 'pct', text: '0%' });
+  const exportFill = el('i');
+  const exportProgress = el('div', { class: 'export-progress', hidden: true },
+    el('div', { class: 'export-progress-top' }, exportMsg, exportPct),
+    el('div', { class: 'export-bar' }, exportFill),
+  );
+
+  let exportRunning = false;
+  function setProgress(pct, message, state = 'running') {
+    const v = Math.max(0, Math.min(100, Number(pct) || 0));
+    exportProgress.hidden = false;
+    exportProgress.className = `export-progress${state ? ` ${state}` : ''}`;
+    exportMsg.textContent = message || '';
+    exportPct.textContent = `${Math.round(v)}%`;
+    exportFill.style.width = `${v}%`;
+  }
+
+  async function downloadExport(job) {
+    const token = ui.adminToken?.();
+    const res = await fetch(`/api/song-libraries/export/jobs/${encodeURIComponent(job.id)}/download`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) throw new Error(`下载失败（HTTP ${res.status}）`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = job.filename || 'song-library.png';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+
+  async function startExport(layout, btn) {
+    if (!CUR || exportRunning) return;
+    exportRunning = true;
+    const buttons = [longPngBtn, a4Btn];
+    for (const b of buttons) b.disabled = true;
+    const label = layout === 'a4' ? 'A4 横版分页' : '长图 PNG';
+    setProgress(0, `正在创建${label}生成任务…`);
+    try {
+      const created = await apiJson(`/api/song-libraries/${CUR.id}/export/jobs`, {
+        method: 'POST',
+        body: {
+          layout,
+          title: exTitle.value.trim(),
+          subtitle: exSub.value.trim(),
+        },
+      });
+      let job = created.job;
+      if (!job?.id) throw new Error('服务端没有返回任务 ID');
+
+      for (;;) {
+        setProgress(job.progress || 0, job.message || '正在生成…');
+        if (job.state === 'done') break;
+        if (job.state === 'error') throw new Error(job.error || job.message || '生成失败');
+        await new Promise((r) => setTimeout(r, 320));
+        const r = await ui.api(`/api/song-libraries/export/jobs/${encodeURIComponent(job.id)}`, { quiet: true });
+        job = r.job;
+      }
+
+      setProgress(100, `生成完成，正在下载：${job.filename}`);
+      await downloadExport(job);
+      setProgress(100, `已下载：${job.filename}`, 'done');
+      ui.ok(`曲库图已生成并下载：${job.filename}`);
+    } catch (e) {
+      setProgress(0, `生成失败：${e.message || e}`, 'error');
+      ui.err(`曲库图生成失败：${e.message || e}`, { title: '导出失败', ms: 6000 });
+    } finally {
+      exportRunning = false;
+      for (const b of buttons) b.disabled = false;
+    }
+  }
+
+  const longPngBtn = el('button', {
+    class: 'btn sm primary', type: 'button', text: '长图 PNG',
+    onclick: () => ui.withBusy(longPngBtn, () => startExport('long', longPngBtn)),
+  });
+  const a4Btn = el('button', {
+    class: 'btn sm', type: 'button', text: 'A4 横版分页',
+    onclick: () => ui.withBusy(a4Btn, () => startExport('a4', a4Btn)),
+  });
+
+  const exRow = el('div', { class: 'tool-row' },
+    el('span', { class: 'tool-label', text: '导出曲库图' }),
+    exTitle, exSub,
+    longPngBtn,
+    a4Btn,
+    el('button', { class: 'btn ghost sm', type: 'button', text: 'SVG', onclick: () => window.open(exportUrl('long', 1, 'svg'), '_blank') }),
+  );
+
+  const toolPanel = el('div', { class: 'tool-panel' },
+    useRow, el('div', { class: 'tool-sep' }),
+    searchRow, el('div', { class: 'tool-sep' }),
+    randRow, el('div', { class: 'tool-sep' }),
+    exRow, exportProgress,
+  );
+
+  const itemsHost = el('div', null);
+  dBody.append(toolPanel, searchResultsHost, itemsHost);
+
+  const wrap = el('div', { class: 'libs-wrap' }, listCard, guideCard, detailCard);
+  host.append(wrap);
+
+  function renderList() {
+    ui.clear(listBox);
+    const totalEl = document.getElementById('libTotal');
+    if (totalEl) totalEl.textContent = `${LIBS.length} 个`;
+    if (!LIBS.length) {
+      listBox.append(el('div', { class: 'muted small', style: { padding: '14px 12px' }, text: '还没有曲库，在下方输入名称新建' }));
+      return;
+    }
+    for (const l of LIBS) {
+      const row = el('div', { class: `lib-item${CUR && CUR.id === l.id ? ' on' : ''}`, onclick: () => openLib(l.id) },
+        el('div', { class: 'lib-name', text: l.name }),
+        el('div', { class: 'cnt', text: `${l.count} 首` }),
+      );
+      listBox.append(row);
+    }
+  }
+
+  async function loadLibs() {
+    const r = await apiJson('/api/song-libraries');
+    LIBS = r.items || [];
+    renderList();
+  }
+
+  async function loadItems() {
+    const r = await apiJson(`/api/song-libraries/${CUR.id}/items`);
+    const sorted = [...(r.items || [])].sort((a, b) => (Number(b.level || 0) - Number(a.level || 0)) || String(a.title || '').localeCompare(String(b.title || ''), 'zh'));
+    ui.clear(itemsHost);
+    itemsHost.append(
+      el('div', { class: 'section-sub' },
+        el('span', { text: `曲库内容（${sorted.length} 首 · 按定数降序）` }),
+      ),
+    );
+    if (!sorted.length) {
+      itemsHost.append(el('div', { class: 'muted small', style: { padding: '12px 0' }, text: '曲库里还没有曲目，用上方「搜索加歌」或「按定数随机」添加。' }));
+      return;
+    }
+    const list = el('div', { class: 'track-list' });
+    list.append(el('div', { class: 'track-head' },
+      el('span', { text: '曲绘' }),
+      el('span', { text: '曲目 / 曲师' }),
+      el('span', { text: '难度与定数' }),
+      el('span', { text: '操作' }),
+    ));
+    for (const it of sorted) {
+      const bg = it.difficultyColor || DIFF_COLORS[it.difficulty] || '#8e44e8';
+      const dName = it.difficultyName || DIFF_NAMES[it.difficulty] || 'MASTER';
+      const lv = fmtLevel(it.level, it.difficulty, it.levelText);
+      list.append(el('div', { class: 'songline' },
+        coverEl(it.cover),
+        el('div', { class: 'track-meta' },
+          el('div', { class: 't', text: it.title || '未命名曲目' }),
+          el('div', { class: 'a', text: it.artist || '—' }),
+        ),
+        el('span', { class: 'diff-badge', style: { background: bg, color: contrastInk(bg) } },
+          el('span', { text: dName }),
+          el('span', { class: 'lv', text: lv }),
+        ),
+        el('button', {
+          class: 'btn ghost sm danger', type: 'button', text: '移除',
+          onclick: async () => {
+            try {
+              await apiJson(`/api/song-libraries/${CUR.id}/remove`, {
+                method: 'POST',
+                body: { musicId: it.musicId, difficulty: it.difficulty },
+              });
+              await refresh();
+            } catch (e) { ui.cmdError(e, '移除曲目'); }
+          },
+        }),
+      ));
+    }
+    itemsHost.append(list);
+  }
+
+  async function openLib(id) {
+    const l = LIBS.find((x) => x.id === id);
+    if (!l) return;
+    CUR = l;
+    detailCard.style.display = '';
+    guideCard.style.display = 'none';
+    dTitle.textContent = l.name;
+    dSub.textContent = `${l.count} 首 · ${l.source === 'cn' ? '国服定数' : '日服定数'} · ${l.id}`;
+    goRandomBtn.href = `/random?library=${encodeURIComponent(l.id)}`;
+    renameInput.value = l.name;
+    rsource.value = l.source === 'cn' ? 'cn' : 'jp';
+    renderList();
+    await loadItems();
+  }
+
+  async function refresh(selectId = null) {
+    await loadLibs();
+    const targetId = selectId || CUR?.id;
+    if (targetId && LIBS.some((x) => x.id === targetId)) {
+      await openLib(targetId);
+    }
+  }
+
+  loadUsage();
+  loadLibs().then(() => {
+    if (LIBS.length) openLib(LIBS[0].id);
+  }).catch((e) => ui.cmdError(e, '加载曲库列表'));
+})();
+</script>
+</body>
+</html>

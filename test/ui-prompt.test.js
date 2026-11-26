@@ -100,3 +100,19 @@ test('★ 回车确认与多行输入', async () => {
   inp.dispatchEvent(new w2.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   assert.equal(await p2, '7', '回车应确认并带回输入值');
 });
+
+test('★★ difficultyPicker：每个难度胶囊都正确写入各自的 CSS 颜色变量且互不相同', () => {
+  const w = makeWindow();
+  const picker = w.ui.difficultyPicker({ includeWe: true, selected: ['basic', 'expert', 'master', 'ultima', 'we'] });
+  const btns = [...picker.el.querySelectorAll('.diff-toggle')];
+  assert.equal(btns.length, 6);
+  const colors = btns.map((b) => b.style.getPropertyValue('--diff-color').trim());
+  assert.ok(colors.every((c) => c.startsWith('#')), `每个胶囊都应设置 --diff-color：${JSON.stringify(colors)}`);
+  assert.equal(new Set(colors).size, 6, `6 个难度的颜色必须互不相同：${JSON.stringify(colors)}`);
+  assert.equal(btns.find((b) => b.dataset.diff === 'basic').style.getPropertyValue('--diff-color').trim(), '#3fb950');
+  assert.equal(btns.find((b) => b.dataset.diff === 'advanced').style.getPropertyValue('--diff-color').trim(), '#f0a000');
+  assert.equal(btns.find((b) => b.dataset.diff === 'expert').style.getPropertyValue('--diff-color').trim(), '#e53935');
+  assert.equal(btns.find((b) => b.dataset.diff === 'master').style.getPropertyValue('--diff-color').trim(), '#8e44e8');
+  assert.equal(btns.find((b) => b.dataset.diff === 'ultima').style.getPropertyValue('--diff-color').trim(), '#e11d74');
+  assert.equal(btns.find((b) => b.dataset.diff === 'we').style.getPropertyValue('--diff-color').trim(), '#17a2b8');
+});

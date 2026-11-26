@@ -277,3 +277,19 @@ test('byCategory 分组与统计一致', () => {
   }
   assert.equal(total, stats.total);
 });
+
+test('★★ 内置模板视觉规范：统一字由文艺黑字体、无灰底默认强调色、无 vh 视口单位', () => {
+  for (const t of templates.all()) {
+    if (!t.builtin) continue;
+    const fontEntry = Object.entries(t.cssVars || {}).find(([k]) => k.endsWith('-font'));
+    assert.ok(fontEntry && fontEntry[1].includes('ZiHuiWenYiHei'),
+      `内置模板 ${t.id} 应引入项目主字体 ZiHuiWenYiHei`);
+    const accentSlot = (t.slots || []).find((s) => s.key === 'accentColor');
+    if (accentSlot) {
+      assert.notEqual(String(accentSlot.default || '').toLowerCase(), '#d9d9d9',
+        `内置模板 ${t.id} 不应使用旧灰白 #d9d9d9 作为默认强调色`);
+    }
+    assert.ok(!/\b\d+vh\b/.test(t.css || ''),
+      `内置模板 ${t.id} 的 CSS 不应包含 vh 单位（避免 ?fit=1 预览比例异常）`);
+  }
+});

@@ -10,7 +10,7 @@
 import express from 'express';
 import {
   getConfig, patchConfig, replaceConfig, resetConfig, maskSecrets,
-  getSchemaForUI, getConfigMeta, CONFIG_FILE, SENSITIVE_PATHS,
+  getSchemaForUI, getConfigMeta, configFile, SENSITIVE_PATHS,
 } from '../config.js';
 import { getPath } from '../config-schema.js';
 import * as log from '../logger.js';
@@ -26,7 +26,7 @@ export default function configRoutes() {
       ok: true,
       config: maskSecrets(getConfig()),
       schema: getSchemaForUI(),
-      meta: { file: CONFIG_FILE, ...getConfigMeta() },
+      meta: { file: configFile(), ...getConfigMeta() },
       sensitive: SENSITIVE_PATHS,
     });
   });

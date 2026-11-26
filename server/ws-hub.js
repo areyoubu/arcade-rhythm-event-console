@@ -326,6 +326,9 @@ function filterPatchForClients(path, value) {
       || path === 'config.standby' || path.startsWith('config.standby.')
       || path === 'match.ticker' || path.startsWith('match.ticker.')
       || path === 'random.state' || path.startsWith('random.state.')
+      || path === 'firststand.state' || path.startsWith('firststand.state.')
+      || path === 'offline.state' || path.startsWith('offline.state.')
+      || path === 'schedule' || path.startsWith('schedule.')
       || path === 'pickshow.state' || path.startsWith('pickshow.state.')) {
     return { filtered: { t: 'patch', path, value }, targets: all };
   }

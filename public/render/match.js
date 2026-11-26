@@ -38,6 +38,7 @@
     leftFb: $('leftFb'), rightFb: $('rightFb'),
     leftName: $('leftName'), rightName: $('rightName'),
     leftTeam: $('leftTeam'), rightTeam: $('rightTeam'),
+    leftTeamWrap: $('leftTeamWrap'), rightTeamWrap: $('rightTeamWrap'),
     leftTeamLogo: $('leftTeamLogo'), rightTeamLogo: $('rightTeamLogo'),
     leftAgg: $('leftAgg'), rightAgg: $('rightAgg'),
     leftAggLabel: $('leftAggLabel'), rightAggLabel: $('rightAggLabel'),
@@ -60,6 +61,32 @@
     if (text !== undefined) s.textContent = text;
     return s;
   }
+  /** 队名：放不下就横向滚动（与比分条一样，靠 CSS 变量驱动，不跑 JS 动画循环） */
+  function setTeamName(wrap, node, value) {
+    if (!wrap || !node) return;
+    const text = value === null || value === undefined ? '' : String(value);
+    if (node.dataset.text !== text) {
+      node.dataset.text = text;
+      node.textContent = text;
+      wrap.classList.remove('scrolling');
+      wrap.style.removeProperty('--shift');
+      wrap.style.removeProperty('--dur');
+    }
+    const measure = () => {
+      if (node.dataset.text !== text) return;
+      const overflow = node.scrollWidth - wrap.clientWidth;
+      if (overflow > 4) {
+        wrap.classList.add('scrolling');
+        wrap.style.setProperty('--shift', `${-overflow}px`);
+        wrap.style.setProperty('--dur', `${Math.max(6, Math.min(16, overflow / 30))}s`);
+      } else {
+        wrap.classList.remove('scrolling');
+      }
+    };
+    measure();
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(measure);
+  }
+
   function setText(node, value) {
     const s = value === null || value === undefined ? '' : String(value);
     if (node && node.textContent !== s) node.textContent = s;
@@ -71,7 +98,10 @@
    */
   function setMarquee(wrap, node, value, { artist = false } = {}) {
     if (!wrap || !node) return;
-    const text = value === null || value === undefined ? '' : String(value);
+    const full = value === null || value === undefined ? '' : String(value);
+    // 不按字数截断：可视宽度在 CSS 里固定（约 14 个字），超出部分靠滚动看全
+    const text = full;
+    node.title = full;
     if (node.dataset.text !== text) {
       node.dataset.text = text;
       node.textContent = text;
@@ -79,11 +109,13 @@
       wrap.style.removeProperty('--shift');
       wrap.style.removeProperty('--dur');
     }
-    const len = [...text].length;
+    const len = [...full].length;   // 按完整名字判断字号档位（截断前）
     const longAt = artist ? 28 : 22;
     const veryLongAt = artist ? 44 : 36;
+    const ultraAt = artist ? 60 : 52;
     node.classList.toggle('long', len > longAt && len <= veryLongAt);
     node.classList.toggle('very-long', len > veryLongAt);
+    node.classList.toggle('ultra-long', len > ultraAt);
     wrap.style.display = text ? '' : 'none';
 
     const measure = () => {
@@ -186,7 +218,7 @@
     const key = side === 'left' ? 'left' : 'right';
     const name = p?.name || (side === 'left' ? 'P1' : 'P2');
     setText(el[`${key}Name`], name);
-    setText(el[`${key}Team`], p?.teamName || '');
+    setTeamName(el[`${key}TeamWrap`], el[`${key}Team`], p?.teamName || '');
     setText(el[`${key}Fb`], (name || '?').slice(0, 1));
     setImage(el[`${key}Img`], p?.image || '');
     setImage(el[`${key}TeamLogo`], p?.teamImage || '');

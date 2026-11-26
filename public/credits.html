@@ -76,18 +76,69 @@
     return (Array.isArray(raw) ? raw : []).map((it) => typeof it === 'string' ? { src: it, name: '', tier: '' } : { ...it, src: it.src || it.image || '' });
   }
 
+  function currentEventMeta() {
+    const cfg = ws.state.config || {};
+    const ev = cfg.standby?.eventName || ws.state.offline?.state?.meta?.eventName || cfg.cast?.camEventTitle || '';
+    const sub = ws.state.match?.state?.name || cfg.standby?.matchName || '';
+    return { eventName: String(ev || ''), subtitle: String(sub || '') };
+  }
+
   function renderEditor() {
     clear(editorBox);
     const roll = S.tab === 'roll';
     const d = roll ? S.roll : S.grid;
     if (!d) { editorBox.append(el('div', { class: 'muted small', text: '正在加载模板定义…' })); return; }
+
+    const colorVal = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(d.accentColor || '')) ? String(d.accentColor) : '#d9a441';
+    const colorPick = el('input', { type: 'color', value: colorVal.length === 4 ? '#' + colorVal.slice(1).split('').map((c) => c + c).join('') : colorVal });
+    const colorTxt = el('input', { type: 'text', value: d.accentColor || '#d9a441', style: { width: '110px', flex: '0 0 auto', fontFamily: 'var(--mono)' } });
+    colorPick.oninput = () => { colorTxt.value = colorPick.value; d.accentColor = colorPick.value; scheduleHot(); };
+    colorTxt.oninput = () => { d.accentColor = colorTxt.value; if (/^#[0-9a-f]{6}$/i.test(colorTxt.value)) colorPick.value = colorTxt.value; scheduleHot(); };
+
     editorBox.append(
-      el('div', { class: 'field' },
-        el('label', { text: '标题' }),
-        el('input', {
-          type: 'text', maxlength: '36', value: d.heading || '',
-          oninput: (e) => { d.heading = e.target.value; scheduleHot(); },
-        }),
+      el('div', { class: 'cols two' },
+        el('div', { class: 'field' },
+          el('label', null,
+            el('span', { text: '赛事名称' }),
+            el('button', {
+              class: 'btn ghost sm',
+              text: '同步当前赛事',
+              style: { marginLeft: '8px', padding: '1px 8px', fontSize: '11px' },
+              onclick: () => {
+                const m = currentEventMeta();
+                if (!m.eventName && !m.subtitle) { warn('当前未配置赛事名，可先在设置/待机页填写'); return; }
+                if (m.eventName) d.eventName = m.eventName;
+                if (m.subtitle) d.subtitle = m.subtitle;
+                renderEditor(); scheduleHot();
+                ok('已同步当前赛事与比赛名称');
+              },
+            }),
+          ),
+          el('input', {
+            type: 'text', maxlength: '48', value: d.eventName || '', placeholder: '如：2026 CHUNITHM 线下公开赛',
+            oninput: (e) => { d.eventName = e.target.value; scheduleHot(); },
+          }),
+        ),
+        el('div', { class: 'field' },
+          el('label', { text: '比赛名称 / 副标题' }),
+          el('input', {
+            type: 'text', maxlength: '60', value: d.subtitle || '', placeholder: '如：总决赛 · 鸣谢名单',
+            oninput: (e) => { d.subtitle = e.target.value; scheduleHot(); },
+          }),
+        ),
+      ),
+      el('div', { class: 'cols two' },
+        el('div', { class: 'field' },
+          el('label', { text: '致谢主标题' }),
+          el('input', {
+            type: 'text', maxlength: '36', value: d.heading || '',
+            oninput: (e) => { d.heading = e.target.value; scheduleHot(); },
+          }),
+        ),
+        el('div', { class: 'field' },
+          el('label', { text: '强调色' }),
+          el('div', { class: 'inline' }, colorPick, colorTxt),
+        ),
       ),
     );
     if (roll) editorBox.append(rollLinesEditor(d));
@@ -491,14 +542,29 @@
     const tplId = tabTplId();
     const draft = S.tab === 'roll' ? S.roll : S.grid;
     if (!draft) { renderStatus(); return; }
+    let dirty = false;
     if (c.activeTemplate === tplId && c.slotValues) {
       const changed = Object.keys(c.slotValues).some((k) => JSON.stringify(c.slotValues[k]) !== JSON.stringify(draft[k]));
       if (changed && !editorBox.contains(document.activeElement)) {
         if (S.tab === 'roll') S.roll = { ...S.roll, ...c.slotValues };
         else S.grid = { ...S.grid, ...c.slotValues };
-        renderEditor();
-        if (S.tab === 'roll') scheduleEstimate();
+        dirty = true;
       }
+    }
+    if (!S.metaSynced && !editorBox.contains(document.activeElement)) {
+      const meta = currentEventMeta();
+      if (meta.eventName || meta.subtitle) {
+        S.metaSynced = true;
+        for (const box of [S.roll, S.grid]) {
+          if (!box) continue;
+          if (!box.eventName && meta.eventName) { box.eventName = meta.eventName; dirty = true; }
+          if (!box.subtitle && meta.subtitle) { box.subtitle = meta.subtitle; dirty = true; }
+        }
+      }
+    }
+    if (dirty) {
+      renderEditor();
+      if (S.tab === 'roll') scheduleEstimate();
     }
     renderStatus();
     updateJumpSel();
@@ -533,6 +599,11 @@
     const c = C();
     if (c.activeTemplate === 'thanksRoll' && c.slotValues) S.roll = { ...S.roll, ...c.slotValues };
     if (c.activeTemplate === 'thanksGrid' && c.slotValues) S.grid = { ...S.grid, ...c.slotValues };
+    const meta = currentEventMeta();
+    if (!S.roll.eventName && meta.eventName) S.roll.eventName = meta.eventName;
+    if (!S.grid.eventName && meta.eventName) S.grid.eventName = meta.eventName;
+    if (!S.roll.subtitle && meta.subtitle) S.roll.subtitle = meta.subtitle;
+    if (!S.grid.subtitle && meta.subtitle) S.grid.subtitle = meta.subtitle;
     renderEditor();
     renderStatus();
     updateJumpSel();

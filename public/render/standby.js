@@ -11,6 +11,8 @@
   'use strict';
 
   const Q = new URLSearchParams(location.search);
+  const PREVIEW = Q.get('preview') === '1';
+  const TARGET = PREVIEW ? 'standby-preview' : 'standby';
   const CANVAS = { width: 1920, height: 1080 };
 
   const $ = (id) => document.getElementById(id);
@@ -22,6 +24,8 @@
     clock: $('clock'),
     matchName: $('matchName'),
     matchTime: $('matchTime'),
+    upcomingItem: $('upcomingItem'),
+    upcomingName: $('upcomingName'),
     metaRow: $('metaRow'),
     chipState: $('chipState'),
     chipEvent: $('chipEvent'),
@@ -75,6 +79,7 @@
     root.style.setProperty('--accent', accent);
     root.style.setProperty('--accent-ink', theme.shade(accent, 0.42));
     root.style.setProperty('--accent-soft', theme.alpha(accent, 0.16));
+    root.style.setProperty('--accent-contrast', theme.contrastInk ? theme.contrastInk(accent) : '#ffffff');
   }
   applyAccent();
 
@@ -98,9 +103,9 @@
   setClockVisible(true);
 
   // ── 长标题自动缩字：先按设计字号量，放不下就逐级缩 ────
-  const TITLE_MAX = 96;
-  const TITLE_MIN = 46;
-  const TITLE_BOX = 900;   // 文字区可用宽度（.content 1000 - 左右内边距）
+  const TITLE_MAX = 86;
+  const TITLE_MIN = 42;
+  const TITLE_BOX = 800;   // 文字区可用宽度（.content 1000 - 左右内边距）
   function fitTitle() {
     const node = el.matchName;
     /*
@@ -155,6 +160,11 @@
 
     const time = String(CFG.matchTime || '').trim();
     el.matchTime.textContent = time || '待定';
+    const upcoming = CFG.followMatch ? currentUpcomingName() : '';
+    if (el.upcomingItem && el.upcomingName) {
+      el.upcomingItem.hidden = !upcoming;
+      if (upcoming) el.upcomingName.textContent = upcoming;
+    }
     el.metaRow.hidden = false;
 
     el.mascotZone.hidden = CFG.showMascot === false;
@@ -162,8 +172,21 @@
     setTicker(CFG.note);
   }
 
+  /**
+   * 「跟随比赛计分」时显示的名字。
+   * 赛程来源切到 线下赛（设置 → 比赛计分与选曲 → 赛程来源）时，
+   * 这里显示线下赛的当前场次，而不是 /match 的当前局。
+   */
   function currentMatchName() {
+    const sched = window.arcadeWS?.state?.schedule;
+    if (sched && sched.source === 'offline' && sched.label) return sched.label;
     return window.arcadeWS?.path?.('match.state.current.name') || null;
+  }
+
+  function currentUpcomingName() {
+    const sched = window.arcadeWS?.state?.schedule;
+    if (sched && sched.source === 'offline') return String(sched.upcoming || '').trim();
+    return String(window.arcadeWS?.path?.('match.state.current.upcoming') || '').trim();
   }
 
   // ── WS ─────────────────────────────────────────────────
@@ -177,12 +200,16 @@
   arcadeWS.watch('match.state.current.name', () => {
     if (CFG.followMatch) sync();
   });
-  arcadeWS.on('open', () => arcadeWS.notify('overlay:ready', { target: 'standby' }));
+  // 赛程来源切换时也要跟着变
+  arcadeWS.watch('schedule', () => {
+    if (CFG.followMatch) sync();
+  });
+  if (!PREVIEW) arcadeWS.on('open', () => arcadeWS.notify('overlay:ready', { target: TARGET }));
 
   // 主题切换时重算浅色底上的强调色
   window.arcadeWS?.watch?.('config.theme.scheme', () => applyAccent());
 
   apply({});
-  arcadeWS.start({ target: 'standby' });
+  arcadeWS.start({ target: TARGET });
   console.log('[standby] ready');
 })();

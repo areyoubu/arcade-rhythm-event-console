@@ -24,13 +24,21 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { isAllowed, isApiPath, getClientIp, normalizeIp, PUBLIC_GET, PUBLIC_POST, PUBLIC_GET_PREFIX } from './policy.mjs';
+import { createPolicyMatcher, isApiPath, getClientIp, normalizeIp } from './policy.mjs';
 import {
   boolOf, numOf, securityHeaders, isHttpsRequest, json, page, landingHtml,
   createLimiter, readBody, loadJsonFile,
 } from './common.mjs';
 
-const ROOT = path.dirname(fileURLToPath(import.meta.url));
+function getDefaultRoot() {
+  if (globalThis.__ARCADE_SEA_DIR__) return String(globalThis.__ARCADE_SEA_DIR__);
+  return path.dirname(fileURLToPath(import.meta.url));
+}
+
+export function resolveEdgeConfigPath(env = process.env) {
+  const explicit = env.EDGE_CONFIG;
+  return explicit ? path.resolve(process.cwd(), explicit) : path.join(getDefaultRoot(), 'edge.config.json');
+}
 
 export const DEFAULT_CONFIG = {
   host: '0.0.0.0',
@@ -56,7 +64,7 @@ export const DEFAULT_CONFIG = {
 export function loadConfig(env = process.env) {
   const cfg = { ...DEFAULT_CONFIG };
   const explicit = env.EDGE_CONFIG;
-  const file = explicit ? path.resolve(process.cwd(), explicit) : path.join(ROOT, 'edge.config.json');
+  const file = resolveEdgeConfigPath(env);
   if (!fs.existsSync(file)) {
     if (explicit) throw new Error(`EDGE_CONFIG 指定的文件不存在：${file}`);
   } else {
@@ -139,6 +147,7 @@ export function createEdgeServer(input) {
 
   /** @type {Map<string,{res:import('node:http').ServerResponse,timer:NodeJS.Timeout,api:boolean,ip:string,method:string,path:string,started:number}>} */
   const pending = new Map();
+  let activePolicy = createPolicyMatcher(null);
   let agent = null;
   let agentReady = false;
   let agentSince = 0;
@@ -236,7 +245,7 @@ export function createEdgeServer(input) {
 
     ws.send(JSON.stringify({
       type: 'hello',
-      protocol: 1,
+      protocol: 2,
       maxBodyBytes: config.maxBodyBytes,
       maxResponseBytes: config.maxResponseBytes,
       serverTime: Date.now(),
@@ -251,7 +260,22 @@ export function createEdgeServer(input) {
         agentSince = Date.now();
         agentVersion = String(msg.version || '').slice(0, 40);
         clearTimeout(readyTimer);
-        log(`Agent 就绪${agentVersion ? ` · ${agentVersion}` : ''}`);
+        if (msg.policy && typeof msg.policy === 'object') {
+          activePolicy = createPolicyMatcher(msg.policy);
+          const c = activePolicy.count;
+          log(`Agent 就绪${agentVersion ? ` · ${agentVersion}` : ''} · 已同步白名单（GET ${c.get} / POST ${c.post} / 前缀 ${c.getPrefix}）`);
+        } else {
+          activePolicy = createPolicyMatcher(null);
+          log(`Agent 就绪${agentVersion ? ` · ${agentVersion}` : ''} · 使用内置白名单`);
+        }
+        return;
+      }
+      if (msg.type === 'policy') {
+        if (agentReady && msg.policy && typeof msg.policy === 'object') {
+          activePolicy = createPolicyMatcher(msg.policy);
+          const c = activePolicy.count;
+          log(`已热更新白名单（GET ${c.get} / POST ${c.post} / 前缀 ${c.getPrefix}）`);
+        }
         return;
       }
       if (msg.type === 'response') {
@@ -277,6 +301,7 @@ export function createEdgeServer(input) {
       if (agent === ws) {
         agent = null;
         agentReady = false;
+        activePolicy = createPolicyMatcher(null);
         log('Agent 已断开；当前公网请求将返回 503');
         failAll('agent_offline', '本体暂未连接，请稍后再试');
       }
@@ -324,6 +349,8 @@ export function createEdgeServer(input) {
           agentConnected: agentReady,
           agentVersion: agentVersion || null,
           agentSince: agentSince || null,
+          policyDynamic: activePolicy.dynamic,
+          policyCount: activePolicy.count,
           pending: pending.size,
           uptimeSec: Math.round((Date.now() - startedAt) / 1000),
           time: new Date().toISOString(),
@@ -332,11 +359,10 @@ export function createEdgeServer(input) {
       if (pathname === '/favicon.ico') { res.writeHead(204, securityHeaders(isHttps)); return res.end(); }
     }
 
-    if (!isAllowed(req.method, pathname)) {
-      const known = PUBLIC_GET.has(pathname) || PUBLIC_POST.has(pathname)
-        || ((req.method === 'GET' || req.method === 'HEAD')
-          && PUBLIC_GET_PREFIX.some((prefix) => pathname.startsWith(prefix)));
-      if (known) return respondError(res, api, 405, 'method_not_allowed', '该地址只支持 GET / POST 中对应的方法');
+    if (!activePolicy.isAllowed(req.method, pathname)) {
+      if (activePolicy.isKnownPath(req.method, pathname)) {
+        return respondError(res, api, 405, 'method_not_allowed', '该地址只支持 GET / POST 中对应的方法');
+      }
       return respondError(res, api, 404, 'not_found', '该地址不在公网开放范围');
     }
 
@@ -479,47 +505,90 @@ export function createEdgeServer(input) {
   return server;
 }
 
-function isMain() {
-  return process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const PLACEHOLDER_TOKEN = 'CHANGE-ME-TO-A-LONG-RANDOM-STRING';
+
+/**
+ * 首次直接启动公网服务器（脚本或单文件 .exe）且未提供 EDGE_AGENT_TOKEN 时，
+ * 自动在配置目录生成 edge.config.json 与 32 字节随机密钥，开箱即用。
+ */
+export function ensureEdgeConfigFile(env = process.env) {
+  if (env.EDGE_AGENT_TOKEN) return { created: false, file: resolveEdgeConfigPath(env), token: '' };
+  if (env.EDGE_CONFIG) return { created: false, file: resolveEdgeConfigPath(env), token: '' };
+  const file = resolveEdgeConfigPath(env);
+  if (fs.existsSync(file)) {
+    try {
+      const current = loadJsonFile(file);
+      const tok = String(current.agentToken || '').trim();
+      if (tok && tok !== PLACEHOLDER_TOKEN) return { created: false, file, token: '' };
+      const generated = crypto.randomBytes(32).toString('base64url');
+      const next = { ...DEFAULT_CONFIG, ...current, agentToken: generated };
+      fs.writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
+      return { created: true, file, token: generated };
+    } catch {
+      return { created: false, file, token: '' };
+    }
+  }
+  const generated = crypto.randomBytes(32).toString('base64url');
+  const initial = { ...DEFAULT_CONFIG, agentToken: generated };
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify(initial, null, 2)}\n`, 'utf8');
+  return { created: true, file, token: generated };
 }
 
-if (isMain()) {
-  if (process.argv.includes('--help') || process.argv.includes('-h')) {
-    console.log(`公网 Edge（独立网络拓扑）
+export function runEdgeCli(argv = process.argv, env = process.env) {
+  if (argv.includes('--help') || argv.includes('-h')) {
+    console.log(`赛事公网转发服务器（Edge）
 
 用法：
+  启动远端服务器.bat  或  arcade-remote-server.exe
   node remote/edge.mjs
   EDGE_AGENT_TOKEN=<token> EDGE_PORT=8790 node remote/edge.mjs
 
-配置：remote/edge.config.json 或 EDGE_CONFIG；环境变量 EDGE_* 覆盖。
+配置文件：
+  单文件版默认读取同目录 edge.config.json；源码版默认读取 remote/edge.config.json。
+  首次运行若不存在配置文件，会自动生成 edge.config.json 与随机 32 字节密钥。
+  也可用 EDGE_CONFIG 指定路径，环境变量 EDGE_* 会覆盖配置文件。
+
 关键项：
-  EDGE_AGENT_TOKEN   必填，与内网 Agent 的 token 一致
-  EDGE_PORT          默认 8790
+  EDGE_AGENT_TOKEN   与本地端 Agent 的 token 保持一致
+  EDGE_PORT          公网监听端口（默认 8790）
   EDGE_TLS_CERT/KEY  内置 HTTPS（也可放在 Caddy/nginx 后面）
-  EDGE_TRUST_PROXY   只有前面有可信反代时开
+  EDGE_TRUST_PROXY   前面有可信反代（Caddy/nginx/Cloudflare）时设为 1
   EDGE_RATE_*        限流；EDGE_MAX_BODY / EDGE_MAX_RESPONSE / EDGE_MAX_INFLIGHT
   EDGE_BLOCK_IPS     逗号分隔的封禁 IP
 
-公网只开放：/join /pick /shared/style.css /shared/font.css /fonts/* /covers/*
-            /api/music /api/music/meta /api/match/public /api/match/pick /api/lottery/join
-Agent 通过 /tunnel（WSS + Bearer token）主动出站连接。`);
+特性：
+  · 本地端通过 /tunnel（WSS + Bearer token）主动出站接入；
+  · 接入时自动同步本地端最新的公开页面 / API 白名单，后续本地新增选曲或公开 API 无需重新打包服务器端；
+  · 控制台、OBS 渲染源、设置与管理 API 始终受纵深黑名单保护，绝不暴露到公网。`);
     process.exit(0);
   }
+
+  const init = ensureEdgeConfigFile(env);
   let config;
-  try { config = loadConfig(); }
+  try { config = loadConfig(env); }
   catch (e) { console.error(`[edge] 配置错误：${e.message}`); process.exit(1); }
   let server;
   try { server = createEdgeServer(config); }
   catch (e) { console.error(`[edge] 启动失败：${e.message}`); process.exit(1); }
+
   server.listen(config.port, config.host, () => {
     const addr = server.address();
     const port = typeof addr === 'object' && addr ? addr.port : config.port;
     const scheme = config.tlsCert ? 'https' : 'http';
-    console.log(`[edge] 公网入口已启动：${scheme}://${config.host}:${port}`);
-    console.log('[edge] 等待内网 Agent 通过 /tunnel（WSS）接入…');
-    console.log('[edge] 只开放签到 / 选曲相关路径；控制接口不会经过这里。');
+    const wsScheme = config.tlsCert ? 'wss' : 'ws';
+    console.log('==============================================================');
+    console.log(`[edge] 赛事公网转发服务器已启动：${scheme}://${config.host}:${port}`);
+    console.log(`[edge] 配置文件：${init.file}`);
+    if (init.created) {
+      console.log('[edge] ★ 首次运行，已自动生成配置文件与 32 字节随机隧道密钥！');
+      console.log(`[edge] ★ 隧道密钥 (agentToken)：${init.token}`);
+    }
+    console.log(`[edge] 本地端配对地址示例：${wsScheme}://<你的公网IP或域名>:${port}/tunnel`);
+    console.log('[edge] 等待本地端通过 /tunnel 接入（接入后自动同步最新公开 API 白名单）…');
+    console.log('==============================================================');
     if (!config.tlsCert && !config.trustProxy) {
-      console.log('[edge] 提示：未启用内置 TLS；公网建议用 Caddy/nginx 或配置证书。');
+      console.log('[edge] 提示：当前未启用内置 TLS；公网正式使用建议套 Caddy / nginx 或配置证书。');
     }
     if (config.agentToken.length < 16) {
       console.log('[edge] ⚠ Agent token 偏短；建议使用 32 字节以上的随机字符串。');
@@ -536,4 +605,14 @@ Agent 通过 /tunnel（WSS + Bearer token）主动出站连接。`);
   };
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
+  return server;
+}
+
+function isMain() {
+  if (globalThis.__ARCADE_SEA_MAIN__) return true;
+  return process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+}
+
+if (isMain()) {
+  runEdgeCli();
 }

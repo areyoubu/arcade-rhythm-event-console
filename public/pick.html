@@ -42,7 +42,7 @@
   .status.live { color: #8fc7a2; border-color: #345641; }
   .status.finished { color: var(--gold); border-color: #5a4a22; }
 
-  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
   .card .body { padding: 12px; }
   .label { font-size: 11.5px; color: var(--text-mute); margin-bottom: 5px; }
 
@@ -77,9 +77,9 @@
   .tag.used { color: var(--gold); border-color: #5a4a22; }
 
   .results { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
-  .song { padding: 8px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; display: flex; gap: 10px; align-items: flex-start; }
+  .song { padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; display: flex; gap: 12px; align-items: flex-start; }
   .song.dim { opacity: .55; }
-  .song .cover { width: 56px; height: 56px; flex: 0 0 auto; object-fit: cover; border-radius: 3px; background: #111; border: 1px solid var(--border); }
+  .song .cover { width: 58px; height: 58px; flex: 0 0 auto; object-fit: cover; border-radius: 6px; background: #111; border: 1px solid var(--border); }
   .song .cover.ph { display: flex; align-items: center; justify-content: center; color: var(--text-mute); font-size: 20px; }
   .song .body { flex: 1; min-width: 0; }
   .song .top { display: flex; align-items: baseline; gap: 8px; }
@@ -87,8 +87,8 @@
   .song .a { font-size: 12px; color: var(--text-mute); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
   .chip {
-    min-height: 34px; padding: 5px 9px; border: 1px solid rgba(255,255,255,.18);
-    border-radius: 3px; color: #fff; font-family: var(--mono);
+    min-height: 34px; padding: 5px 10px; border: 1px solid rgba(255,255,255,.18);
+    border-radius: 5px; color: #fff; font-family: var(--mono);
     font-size: 11.5px; font-weight: 800; letter-spacing: .3px; cursor: pointer;
   }
   .chip b { font-size: 13px; }
@@ -113,7 +113,7 @@
   .submit-info .song-name { font-size: 14px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .submit-info .diff-name { font-family: var(--mono); font-size: 11px; color: var(--text-mute); }
   .submit-btn {
-    min-height: 50px; padding: 0 20px; border: 0; border-radius: 3px;
+    min-height: 50px; padding: 0 22px; border: 0; border-radius: 6px;
     background: var(--accent); color: #fff; font-family: inherit; font-size: 16px; font-weight: 800;
     letter-spacing: .5px; cursor: pointer; white-space: nowrap;
   }

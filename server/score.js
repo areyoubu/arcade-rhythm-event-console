@@ -11,8 +11,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT } from './config.js';
-import { set } from './state.js';
+import { ROOT, getConfig } from './config.js';
+import { set, getState } from './state.js';
 import * as entities from './entities.js';
 import * as overlay from './overlay.js';
 import * as match from './match.js';
@@ -176,6 +176,19 @@ function sideView(sideKey, ln, sideLetter, { useMatch = false, m = null, frozen 
   };
 }
 
+/**
+ * 「线下赛模式」下比分条读什么：
+ * 取 Part 4 线下赛（/offline）当前场次的两支队伍 + 小局比分。
+ * 开关只有一个：设置里的「线下赛模式（总开关）」（offline.enabled）。
+ */
+function offlineCurrent() {
+  if (getConfig().offline?.enabled !== true) return null;
+  const off = getState().offline?.state;
+  const m = off?.current;
+  if (!m || !m.teamA || !m.teamB) return null;
+  return { off, m };
+}
+
 function outputs() {
   const out = {};
   for (const part of Object.keys(LAYER_BASE)) {
@@ -196,6 +209,59 @@ export function snapshot() {
   const meta = useMatch
     ? `${m.modeLabel}${m.finished ? ' · 已结束' : ''}`
     : '';
+  const offView = offlineCurrent();
+  if (offView) {
+    const { off, m: om } = offView;
+    const isRelay = om.kind === 'relay';
+    const isRevival = isRelay && om.stage === 'revival';
+    // 当前小局对应的位置（先锋=4 号位 … 大将=1 号位），用来显示这一局上场的两名选手
+    const shown = om.displaySeries || om.currentSeries;
+    const pos = isRelay ? null : (shown?.pos || (om.series?.[0]?.pos ?? 4));
+    const playerOf = (team) => (pos ? (team?.players?.[pos] || null) : null);
+    const relayTotal = (idx) => (om.scores?.[idx] || []).reduce((acc, x) => acc + (Number.isFinite(Number(x)) && x !== null && x !== '' ? Number(x) : 0), 0);
+    const leftVal = isRevival ? 0 : (isRelay ? relayTotal(0) : om.aPoints);
+    const rightVal = isRevival ? 0 : (isRelay ? relayTotal(1) : om.bPoints);
+    const mkSide = (sideLetter, team, scoreVal, wins, winnerSide) => ({
+      side: sideLetter,
+      score: Math.max(0, Math.round(Number(scoreVal) || 0)),
+      manualScore: 0,
+      pending: 0,
+      shownScore: Math.max(0, Math.round(Number(scoreVal) || 0)),
+      color: st.sides[sideLetter]?.color || (sideLetter === 'left' ? '#d0344e' : '#3d78c9'),
+      teamId: isRevival ? null : (team?.id || null),
+      teamName: isRevival ? '' : (team?.name || ''),
+      teamImage: isRevival ? '' : (team?.image || ''),
+      // 比分条的选手牌显示**当前小局上场的选手**（不是队名）；接力赛无固定单人号位
+      playerId: playerOf(team)?.entityId || null,
+      playerName: playerOf(team)?.name || '',
+      playerImage: playerOf(team)?.image || '',
+      playerRole: isRevival ? '复活赛 · 4 队' : (isRelay ? '接力赛' : `${pos} 号位`),
+      isWinner: !isRevival && om.winner === winnerSide,
+      isDraw: false,
+      wins: isRelay ? 0 : (Number(wins) || 0),
+      totalScore: Math.max(0, Math.round(Number(scoreVal) || 0)),
+    });
+    return {
+      base: LAYER_BASE,
+      layout: JSON.parse(JSON.stringify(st.layout)),
+      outputs: outputs(),
+      source: 'offline',
+      visible: st.visible,
+      barVisible: st.barVisible,
+      platesVisible: st.platesVisible,
+      label: off?.linkage?.label || om.label || '',
+      meta: om.done ? '已结束' : (isRevival ? '复活赛 · 4 队' : (isRelay ? '接力赛' : (shown?.name || '进行中'))),
+      match: null,
+      matchWinner: !isRevival ? (om.winner === 'a' ? 'left' : (om.winner === 'b' ? 'right' : null)) : null,
+      pending: { left: 0, right: 0 },
+      hasPending: false,
+      left: mkSide('left', om.teamA, leftVal, om.seriesWins?.a, 'a'),
+      right: mkSide('right', om.teamB, rightVal, om.seriesWins?.b, 'b'),
+      log: st.log.slice(-30),
+      revision: st.revision,
+    };
+  }
+
   return {
     base: LAYER_BASE,
     layout: JSON.parse(JSON.stringify(st.layout)),

@@ -30,7 +30,7 @@
     leftTeam: $('leftTeam'), rightTeam: $('rightTeam'),
     leftTeamText: $('leftTeamText'), rightTeamText: $('rightTeamText'),
     leftLogo: $('leftLogo'), rightLogo: $('rightLogo'),
-    label: $('label'), meta: $('meta'),
+    label: $('label'), labelText: $('labelText'), meta: $('meta'),
     leftPlayerName: $('leftPlayerName'), rightPlayerName: $('rightPlayerName'),
     leftTeamName: $('leftTeamName'), rightTeamName: $('rightTeamName'),
     leftPlayerImg: $('leftPlayerImg'), rightPlayerImg: $('rightPlayerImg'),
@@ -149,6 +149,34 @@
     node.src = next;
   }
 
+  /** 比赛 / 赛程名：放得下就居中，放不下左右滚动（与队伍名同一套） */
+  function setLabel(value) {
+    const wrap = el.label;
+    const node = el.labelText;
+    if (!wrap || !node) return;
+    const text = value === null || value === undefined ? '' : String(value);
+    if (node.dataset.text !== text) {
+      node.dataset.text = text;
+      node.textContent = text;
+      wrap.classList.remove('scrolling');
+      wrap.style.removeProperty('--shift');
+      wrap.style.removeProperty('--dur');
+    }
+    const measure = () => {
+      if (node.dataset.text !== text) return;
+      const overflow = node.scrollWidth - wrap.clientWidth;
+      if (overflow > 4) {
+        wrap.classList.add('scrolling');
+        wrap.style.setProperty('--shift', `${-overflow}px`);
+        wrap.style.setProperty('--dur', `${Math.max(6, Math.min(18, overflow / 28))}s`);
+      } else {
+        wrap.classList.remove('scrolling');
+      }
+    };
+    measure();
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(measure);
+  }
+
   function applySide(prefix, side) {
     if (!side) return;
     const scoreText = String(side.score ?? 0);
@@ -193,7 +221,7 @@
 
     applySide('left', state.left);
     applySide('right', state.right);
-    setText(el.label, state.label || '');
+    setLabel(state.label || '');
     setText(el.meta, state.meta || '');
     applyLayout();
   }

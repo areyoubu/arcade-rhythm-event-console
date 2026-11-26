@@ -78,7 +78,7 @@
   .head .spacer { flex: 1; }
   .phase {
     font-family: var(--mono); font-size: 12px; font-weight: 800; letter-spacing: 2px;
-    padding: 6px 12px; border: 1px solid var(--line); color: var(--ink-dim);
+    padding: 6px 14px; border-radius: 4px; border: 1px solid var(--line); color: var(--ink-dim);
     background: rgba(8, 9, 12, .62);
   }
   .phase.live { color: var(--accent); border-color: var(--accent-border); }
@@ -112,15 +112,15 @@
   .reel-card {
     width: var(--card-w); flex: 0 0 var(--card-w); height: 350px;
     display: flex; flex-direction: column; gap: 9px;
-    padding: 14px 14px 12px;
-    background: rgba(10, 11, 14, .84);
+    padding: 14px 14px 12px; border-radius: 8px;
+    background: rgba(10, 11, 14, .86);
     border: 1px solid rgba(255, 255, 255, .14);
     box-shadow: 0 18px 42px rgba(0, 0, 0, .30);
     position: relative;
     overflow: hidden;
   }
   .reel-card .cover {
-    width: 100%; aspect-ratio: 1 / 1; object-fit: cover;
+    width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 6px;
     background: #111; border: 1px solid rgba(255, 255, 255, .12);
   }
   .reel-card .cover.ph {
@@ -138,7 +138,7 @@
   .reel-card .m { display: flex; align-items: center; gap: 6px; margin-top: auto; }
   .diff-chip {
     font-family: var(--mono); font-size: 10.5px; font-weight: 800; letter-spacing: .4px;
-    padding: 2px 7px; color: #fff; white-space: nowrap;
+    padding: 2px 8px; border-radius: 4px; color: #fff; white-space: nowrap;
   }
   .reel-card.target { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(var(--accent-rgb),.32), 0 22px 54px rgba(0,0,0,.45); }
   .stage.done .reel-wrap {
@@ -199,13 +199,13 @@
   }
   .result.show { opacity: 1; }
   .result-card {
-    position: relative;
+    position: relative; border-radius: 10px;
     width: min(1280px, 88%);
     display: flex; align-items: center; gap: 54px;
     padding: 46px 54px;
     background: linear-gradient(135deg, rgba(12, 13, 17, .96), rgba(12, 13, 17, .86));
     border: 1px solid rgba(var(--accent-rgb), .35);
-    border-left: 5px solid var(--accent);
+    border-left: 7px solid var(--accent);
     box-shadow: 0 34px 90px rgba(0, 0, 0, .55);
     transform: scale(.92) translateY(20px);
     opacity: 0;
@@ -218,7 +218,7 @@
     pointer-events: none;
   }
   .result-cover {
-    flex: 0 0 auto; width: 430px; height: 430px;
+    flex: 0 0 auto; width: 430px; height: 430px; border-radius: 8px;
     border: 1px solid rgba(255, 255, 255, .18);
     background: #111; box-shadow: 0 22px 56px rgba(0, 0, 0, .55);
     transform: scale(1.08); opacity: 0;
@@ -250,7 +250,7 @@
   .result.show .result-title, .result.show .result-artist { opacity: 1; transform: none; }
   .meta-line { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .tag {
-    font-size: 12.5px; font-weight: 700; padding: 4px 9px;
+    font-size: 12.5px; font-weight: 700; padding: 4px 10px; border-radius: 4px;
     border: 1px solid var(--line); color: var(--ink-dim); background: rgba(255,255,255,.03);
   }
   .tag.cn { color: #8fc7a2; border-color: #345641; }
@@ -259,7 +259,7 @@
   .result-level {
     display: inline-flex; align-items: center;
     font-family: var(--mono); font-size: 19px; font-weight: 800;
-    letter-spacing: 1px; padding: 9px 18px; border-radius: 3px;
+    letter-spacing: 1px; padding: 9px 18px; border-radius: 5px;
     color: #fff; white-space: nowrap;
   }
   .result-note {

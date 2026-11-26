@@ -102,13 +102,13 @@ export function landingHtml() {
   :root{--bg:#1e1f22;--surface:#25272b;--surface2:#2b2e33;--line:#3a3d43;--text:#dfe1e5;--dim:#aeb2b8;--mute:#858a92;--accent:#4a9eff;--gold:#d9a441;--mono:ui-monospace,Consolas,monospace}
   html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:'Noto Sans SC','Microsoft YaHei',system-ui,sans-serif}
   body{display:flex;align-items:center;justify-content:center;padding:22px}
-  .wrap{width:100%;max-width:620px}
+  .wrap{width:100%;max-width:760px}
   .brand{display:flex;align-items:center;gap:9px;font-family:var(--mono);font-size:11px;letter-spacing:3px;color:var(--mute)}
   .brand i{width:8px;height:8px;background:var(--gold);display:block}
   h1{font-size:26px;margin:12px 0 6px;letter-spacing:.5px}
   .lead{color:var(--dim);font-size:13.5px;line-height:1.7;margin:0 0 20px}
-  .cards{display:grid;gap:10px;grid-template-columns:1fr 1fr}
-  @media(max-width:520px){.cards{grid-template-columns:1fr}}
+  .cards{display:grid;gap:10px;grid-template-columns:repeat(3,1fr)}
+  @media(max-width:680px){.cards{grid-template-columns:1fr}}
   a.card{display:block;text-decoration:none;background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:18px 18px 16px;color:var(--text);transition:border-color .12s,background .12s}
   a.card:hover{border-color:#5a5f68;background:var(--surface2)}
   .card .k{font-family:var(--mono);font-size:10.5px;letter-spacing:2px;color:var(--mute)}
@@ -137,6 +137,12 @@ export function landingHtml() {
       <div class="t">扫码选曲</div>
       <div class="d">选择 P1 / P2，搜索曲目与难度，提交给导播确认。</div>
       <div class="go">打开选曲页 →</div>
+    </a>
+    <a class="card" href="/mpick">
+      <div class="k">OFFLINE PICK</div>
+      <div class="t">线下赛选曲</div>
+      <div class="d">线下赛选手手机 Ban / 选曲入口，按当前赛制曲库限制选曲。</div>
+      <div class="go">打开线下选曲 →</div>
     </a>
   </div>
   <div class="foot"><span class="dot" id="dot"></span><span id="status">正在检查服务…</span><span style="flex:1"></span><span>仅公共入口</span></div>

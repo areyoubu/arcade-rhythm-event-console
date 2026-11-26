@@ -110,6 +110,11 @@ const syncWrap = el('label', { class: 'ps-check' },
   el('span', null, '选曲结果同步到比赛',
     el('span', { class: 'hint', text: '（提交后自动写入下一空行，默认开）' })),
 );
+const audioModeSel = el('select', null,
+  el('option', { value: 'one', text: '预览第一首' }),
+  el('option', { value: 'all', text: '依次预览全部' }),
+  el('option', { value: 'off', text: '不预览' }),
+);
 const audioCheck = el('input', { type: 'checkbox', checked: true });
 const audioWrap = el('label', { class: 'ps-check' },
   audioCheck,
@@ -174,7 +179,7 @@ const optionsCard = el('section', { class: 'card' },
       el('div', { class: 'ps-field' }, el('label', { text: '每人几首' }), countSel),
       el('div', { class: 'ps-field' }, el('label', { text: '选曲来源' }), sourceSel),
       el('div', { class: 'ps-field' }, el('label', { text: '同步' }), syncWrap),
-      el('div', { class: 'ps-field' }, el('label', { text: '预览音频' }), audioWrap, audioSideSel),
+      el('div', { class: 'ps-field' }, el('label', { text: '预览音频' }), audioModeSel, audioSideSel),
     ),
     countsEl,
     el('div', { class: 'ps-actions' }, clearUpcomingBtn,
@@ -196,6 +201,7 @@ function applyState(state) {
     if (document.activeElement !== sourceSel) sourceSel.value = o.source || 'current';
     syncCheck.checked = o.sync !== false;
     audioCheck.checked = o.audio !== false;
+    audioModeSel.value = o.audioMode || (o.audio === false ? 'off' : 'one');
     if (document.activeElement !== audioSideSel) audioSideSel.value = o.audioSide || 'auto';
   }
   const t = state.totals || { left: 0, right: 0 };
@@ -251,7 +257,8 @@ async function pushOptions() {
         count: countSel.value,
         source: sourceSel.value,
         sync: syncCheck.checked,
-        audio: audioCheck.checked,
+        audio: audioModeSel.value !== 'off',
+        audioMode: audioModeSel.value,
         audioSide: audioSideSel.value,
       },
       quiet: true,
@@ -264,6 +271,7 @@ async function pushOptions() {
 for (const s of [sideSel, countSel, sourceSel]) s.onchange = pushOptions;
 syncCheck.onchange = pushOptions;
 audioCheck.onchange = pushOptions;
+audioModeSel.onchange = pushOptions;
 audioSideSel.onchange = pushOptions;
 
 clearUpcomingBtn.onclick = async () => {

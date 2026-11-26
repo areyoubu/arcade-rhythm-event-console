@@ -117,6 +117,28 @@ const state = {
     state: null,                // lottery.snapshot()
   },
 
+  // ── 模块 G：线下直邀赛（First Stand） ──
+  firststand: {
+    state: null,                // firststand.snapshot()（血量 / 排名 / 当前轮次）
+  },
+
+  // ── 模块 H：Part 4 线下赛（两天赛程） ──
+  offline: {
+    state: null,                // offline.snapshot()（瑞士轮 / 复活赛 / 小组赛 / 淘汰赛 / 决赛）
+  },
+
+  /**
+   * 赛程来源（跨模块联动）：解说赛程条 / 待机画面 / 解说提示都读这里，
+   * 由 match.scheduleSource 决定当前写的是「比赛计分」还是「Part 4 线下赛」。
+   */
+  schedule: {
+    source: 'match',            // match | offline
+    label: '',                  // 例：DAY1 · 瑞士轮 R3 · TBX vs Grimoire
+    current: '',
+    upcoming: '',
+    at: 0,
+  },
+
   // ── 曲目库同步（国服 API 待确认补丁） ──
   music: {
     cnSync: null,

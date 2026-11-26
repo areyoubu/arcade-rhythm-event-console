@@ -198,6 +198,8 @@
 
   let S = {
     match: null,
+    offlineMode: false,
+    offline: null,
     score: null,
     players: [],
     teams: [],
@@ -212,6 +214,16 @@
   // ═══════════════════════════════════════════════════════════════
   const nameInput = el('input', { type: 'text', maxLength: 60, placeholder: '如：八强赛 A 组 第 1 场', class: 'match-name' });
   const nameBtn = el('button', { class: 'btn', text: '应用名称' });
+  const nameFollowHint = el('span', { class: 'small muted' });
+  /**
+   * 线下赛模式只有一个总开关，放在 /offline 控制页顶部（设置 → 线下赛联动）。
+   * 这里只显示状态 + 跳转，不再放独立开关，避免同一件事到处都要切。
+   */
+  const scoreModeNote = el('div', { class: 'note warn mt8', style: { display: 'none' } },
+    '线下赛模式已启用：本局名称、比分条、解说赛程条都由 ',
+    el('a', { href: '/offline', text: '赛程页' }),
+    ' 的当前场次接管（开关在赛程页顶部）。曲目与分数请在赛程页录入。',
+  );
   const upcomingInput = el('input', { type: 'text', maxLength: 60, placeholder: '如：第 12 局 / 败者组决赛', class: 'match-name' });
   const upcomingBtn = el('button', { class: 'btn', text: '应用即将进行' });
   const modeSel = el('select', null,
@@ -242,7 +254,7 @@
     ),
     el('div', { class: 'body' },
       el('div', { class: 'match-line' },
-        nameInput, nameBtn,
+        nameInput, nameBtn, nameFollowHint,
         el('span', { class: 'small muted', text: '计分模式' }), modeSel,
         el('span', { class: 'spacer' }),
         seqHint, resetSeqBtn, randomBtn, finishBtn, newBtn,
@@ -260,9 +272,14 @@
         el('span', { class: 'small muted', text: '结束后曲目与分数会被锁定；历史里保留当时的结果。' }),
       ),
       summaryBox,
+      scoreModeNote,
     ),
   );
   page.append(headCard);
+
+  /* 线下赛模式下：把赛程当前场次镜像到本页（只读，用于计分展示） */
+  const offlineCard = el('section', { class: 'card mt12', style: { display: 'none' } });
+  page.append(offlineCard);
 
   // ═══════════════════════════════════════════════════════════════
   // 选手 / 队伍（与比分条、叠加共用 lineup）
@@ -321,10 +338,21 @@
   // ═══════════════════════════════════════════════════════════════
   // 筛选 + 曲目行
   // ═══════════════════════════════════════════════════════════════
+  const libSel = el('select', null, el('option', { value: '', text: '全部曲目库' }));
   const genreSel = el('select');
-  const diffSel = el('select');
   const cnChk = el('input', { type: 'checkbox' });
   const includeWeChk = el('input', { type: 'checkbox' });
+  const diffPicker = ui.difficultyPicker({
+    selected: [],
+    includeWe: true,
+    compact: true,
+    onChange: (arr) => { if (arr.includes('we')) includeWeChk.checked = true; },
+  });
+  includeWeChk.onchange = () => {
+    if (!includeWeChk.checked && diffPicker.has('we')) {
+      diffPicker.set(diffPicker.get().filter((k) => k !== 'we'), { silent: true });
+    }
+  };
   const minLevel = el('input', { type: 'number', min: '1', max: '16', step: '0.1', placeholder: '最低' });
   const maxLevel = el('input', { type: 'number', min: '1', max: '16', step: '0.1', placeholder: '最高' });
 
@@ -332,18 +360,18 @@
     el('header', null,
       el('span', { text: '选曲筛选' }),
       el('span', { class: 'spacer' }),
-      el('span', { class: 'sub', text: '随机选曲 / 选曲弹窗 / 扫码选曲共用这些条件' }),
+      el('span', { class: 'sub', text: '随机选曲 / 选曲弹窗 / 扫码选曲共用这些条件（自定义曲库作用于随机选曲）' }),
     ),
     el('div', { class: 'body' },
       el('div', { class: 'filter-line' },
+        el('div', { class: 'field' }, el('label', { text: '随机曲库' }), libSel),
         el('div', { class: 'field' }, el('label', { text: '分类' }), genreSel),
-        el('div', { class: 'field' }, el('label', { text: '难度' }), diffSel),
+        el('div', { class: 'field' }, el('label', { text: '难度（可多选，不选=全部）' }), diffPicker.el),
         el('div', { class: 'field' }, el('label', { text: '等级范围' }),
           el('div', { class: 'level-range' }, minLevel, el('span', { class: 'muted', text: '–' }), maxLevel)),
         el('div', { class: 'check-row' },
           el('label', { class: 'check' }, cnChk, el('span', { class: 'label', text: '仅国服曲目' })),
           el('label', { class: 'check' }, includeWeChk, el('span', { class: 'label', text: '含 WE 特殊谱面' }))),
-        el('span'),
         el('span'),
       ),
     ),
@@ -429,12 +457,17 @@
 
   function filterParams() {
     const p = {};
+    const diffs = diffPicker.get();
+    if (libSel.value) p.libraryId = libSel.value;
     if (genreSel.value) p.genre = genreSel.value;
-    if (diffSel.value && diffSel.value !== 'any') p.difficulty = diffSel.value;
+    if (diffs.length) {
+      p.difficulty = diffs.join(',');
+      p.difficulties = diffs;
+    }
     if (minLevel.value !== '') p.minLevel = Number(minLevel.value);
     if (maxLevel.value !== '') p.maxLevel = Number(maxLevel.value);
     if (cnChk.checked) p.cnOnly = true;
-    if (includeWeChk.checked || diffSel.value === 'we') p.includeWe = true;
+    if (includeWeChk.checked || diffs.includes('we')) p.includeWe = true;
     return p;
   }
   function queryString(params) {
@@ -487,15 +520,21 @@
     if (S.match?.current?.status === 'finished') { warn('本局已结束，开启新一轮后再选曲'); return; }
     const qInput = el('input', { type: 'search', placeholder: '搜索曲名 / 曲师 / ID…' });
     const fGenre = el('select');
-    const fDiff = el('select');
     const fCn = el('input', { type: 'checkbox', checked: cnChk.checked });
     const fWe = el('input', { type: 'checkbox', checked: includeWeChk.checked });
     const fMin = el('input', { type: 'number', min: '1', max: '16', step: '0.1', placeholder: '最低' });
     const fMax = el('input', { type: 'number', min: '1', max: '16', step: '0.1', placeholder: '最高' });
+    const fDiff = ui.difficultyPicker({
+      selected: diffPicker.get(),
+      includeWe: true,
+      compact: true,
+      onChange: (arr) => {
+        if (arr.includes('we')) fWe.checked = true;
+        load(true);
+      },
+    });
     fillGenre(fGenre);
-    fillDiff(fDiff);
     fGenre.value = genreSel.value;
-    fDiff.value = diffSel.value;
     fMin.value = minLevel.value;
     fMax.value = maxLevel.value;
 
@@ -515,13 +554,14 @@
 
     const localParams = () => {
       const p = {};
+      const diffs = fDiff.get();
       if (qInput.value.trim()) p.q = qInput.value.trim();
       if (fGenre.value) p.genre = fGenre.value;
-      if (fDiff.value && fDiff.value !== 'any') p.difficulty = fDiff.value;
+      if (diffs.length) p.difficulty = diffs.join(',');
       if (fMin.value !== '') p.minLevel = Number(fMin.value);
       if (fMax.value !== '') p.maxLevel = Number(fMax.value);
       if (fCn.checked) p.cnOnly = true;
-      if (fWe.checked || fDiff.value === 'we') p.includeWe = true;
+      if (fWe.checked || diffs.includes('we')) p.includeWe = true;
       return p;
     };
 
@@ -588,7 +628,7 @@
           el('div', { class: 'body' },
             top,
             el('div', { class: 'artist', text: `${song.artist || '—'} · ${song.genreLabel || song.genre || '未分类'}` }),
-            difficultyChips(song, isBanned, choose, fWe.checked || fDiff.value === 'we'),
+            difficultyChips(song, isBanned, choose, fWe.checked || fDiff.has('we')),
           ),
         );
         results.append(item);
@@ -625,13 +665,20 @@
     let timer = null;
     const debounce = () => { clearTimeout(timer); timer = setTimeout(() => load(true), 250); };
     qInput.oninput = debounce;
-    for (const n of [fGenre, fDiff, fCn, fWe, fMin, fMax]) n.onchange = () => load(true);
+    for (const n of [fGenre, fCn, fWe, fMin, fMax]) {
+      n.onchange = () => {
+        if (n === fWe && !fWe.checked && fDiff.has('we')) {
+          fDiff.set(fDiff.get().filter((k) => k !== 'we'), { silent: true });
+        }
+        load(true);
+      };
+    }
 
     const body = el('div', null,
       el('div', { class: 'picker-filters' },
         el('div', { class: 'field' }, el('label', { text: '搜索' }), qInput),
         el('div', { class: 'field' }, el('label', { text: '分类' }), fGenre),
-        el('div', { class: 'field' }, el('label', { text: '难度' }), fDiff),
+        el('div', { class: 'field' }, el('label', { text: '难度（可多选）' }), fDiff.el),
         el('div', { class: 'field' }, el('label', { text: '等级' }),
           el('div', { class: 'level-range' }, fMin, el('span', { class: 'muted', text: '–' }), fMax)),
         el('div', { class: 'field' }, el('label', { text: '选项' }),
@@ -961,6 +1008,15 @@
   // ═══════════════════════════════════════════════════════════════
   // 操作
   // ═══════════════════════════════════════════════════════════════
+  /** 线下赛模式：名称只读、曲目表置灰、顶部提示（开关本身在 /offline） */
+  function syncScoreModeUi() {
+    scoreModeNote.style.display = S.offlineMode ? '' : 'none';
+    if (typeof songsCard !== 'undefined' && songsCard) {
+      songsCard.classList.toggle('opacity-50', S.offlineMode);
+      songsCard.style.pointerEvents = S.offlineMode ? 'none' : '';
+    }
+  }
+
   nameBtn.onclick = async () => {
     try {
       const r = await api('/api/match/name', { method: 'POST', body: { name: nameInput.value } });
@@ -1122,15 +1178,102 @@
     sel.value = cur && [...sel.options].some((o) => o.value === cur) ? cur : 'any';
   }
 
+  /** 线下赛当前场次的只读镜像（队伍 / 小局比分 / 待结算状态） */
+  function renderOfflineCard() {
+    const st = S.offline;
+    const m = st?.current;
+    if (!S.offlineMode || !m) { offlineCard.style.display = 'none'; return; }
+    offlineCard.style.display = '';
+    clear(offlineCard);
+
+    const rows = [];
+    if (m.kind === 'relay') {
+      const twoTeam = (m.teamIds?.length || 0) <= 2;
+      (m.songs || []).forEach((song, i) => {
+        const a = twoTeam ? m.scores?.[0]?.[i] : null;
+        const b = twoTeam ? m.scores?.[1]?.[i] : null;
+        rows.push(el('div', { class: 'rowline', style: { paddingLeft: '26px' } },
+          el('span', { class: 'small muted', style: { width: '18px' }, text: `#${i + 1}` }),
+          el('span', { class: 'nm small', text: song.musicId ? `${song.levelText || ''} ${song.name}` : '（待录入曲目）' }),
+          el('span', { class: 'mono-num small', style: { minWidth: '96px', textAlign: 'right' }, text: Number.isFinite(a) ? String(a) : '—' }),
+          el('span', { class: 'small muted', text: ':' }),
+          el('span', { class: 'mono-num small', style: { minWidth: '96px', textAlign: 'right' }, text: Number.isFinite(b) ? String(b) : '—' }),
+        ));
+      });
+    }
+    // 只显示「当前这一局」（刚结算的那局 / 否则第一局），不把所有局都列出来
+    const shown = m.displaySeries && Array.isArray(m.series) ? [m.series.find((x) => x.key === m.displaySeries.key)].filter(Boolean) : [];
+    for (const ser of shown) {
+      const r = ser.result;
+      rows.push(el('div', { class: 'rowline', style: { background: 'rgba(74,158,255,.06)' } },
+        el('span', { class: 'nm bold', text: `${ser.name}（${ser.pos} 号位）` }),
+        el('span', { class: 'mono-num bold', text: `${r ? r.aPoints : '—'} : ${r ? r.bPoints : '—'}` }),
+        el('span', { class: `tag ${ser.done ? 'ok' : ''}`, text: ser.done ? '已结算' : '待打' }),
+      ));
+      // 曲目与逐首分数
+      (ser.songs || []).forEach((song, i) => {
+        const a = ser.scores?.a?.[i];
+        const b = ser.scores?.b?.[i];
+        rows.push(el('div', { class: 'rowline', style: { paddingLeft: '26px' } },
+          el('span', { class: 'small muted', style: { width: '18px' }, text: `#${i + 1}` }),
+          el('span', { class: 'nm small', text: song.musicId ? `${song.levelText || ''} ${song.name}` : '（待录入曲目）' }),
+          el('span', { class: 'mono-num small', style: { minWidth: '96px', textAlign: 'right' }, text: Number.isFinite(a) ? String(a) : '—' }),
+          el('span', { class: 'small muted', text: ':' }),
+          el('span', { class: 'mono-num small', style: { minWidth: '96px' }, text: Number.isFinite(b) ? String(b) : '—' }),
+        ));
+      });
+    }
+
+    const status = m.done
+      ? (m.winner ? `${m.winner === 'a' ? m.teamA?.name : m.teamB?.name} 胜` : '平局')
+      : (m.pendingFinal ? '四局已打完 · 待整场结算' : '进行中');
+
+    offlineCard.append(
+      el('header', null,
+        el('span', { text: '线下赛当前场次' }),
+        el('span', { class: 'spacer' }),
+        el('span', { class: 'sub', text: st.linkage?.label || '' }),
+      ),
+      el('div', { class: 'body' },
+        el('div', { class: 'flex items-center gap8 mb12' },
+          el('span', { class: 'bold', text: m.teamA?.name || '—' }),
+          el('span', { class: 'mono-num bold', text: `${m.aPoints ?? 0} : ${m.bPoints ?? 0}` }),
+          el('span', { class: 'bold', text: m.teamB?.name || '—' }),
+          el('span', { class: 'spacer' }),
+          el('span', { class: 'tag', text: status }),
+        ),
+        ...rows,
+        el('div', { class: 'small muted mt8', text: '比分为小局累计。录分请在赛程页逐局结算；四局打完后点「整场结算」才判定胜负。' }),
+      ),
+    );
+  }
+
   function renderHead() {
     const cur = S.match?.current;
     const d = cur?.derived || {};
-    if (document.activeElement !== nameInput) nameInput.value = cur?.name || '';
+    /*
+     * 名称模式以配置为准（match.nameMode）：
+     *   follow  —— 名称由赛程决定，输入框只读；没取到赛程时提示原因
+     *   manual  —— 输入框可编辑，显示自己填过的名称
+     */
+    const cfgFollow = S.offlineMode;
+    const gotFollow = cur?.nameFollowed === true;
+    const shownName = cfgFollow ? (cur?.name || '') : (cur?.manualName ?? cur?.name ?? '');
+    if (document.activeElement !== nameInput) nameInput.value = shownName;
+    nameInput.disabled = cur?.status === 'finished' || cfgFollow;
+    nameBtn.disabled = cur?.status === 'finished' || cfgFollow;
+    if (cfgFollow) {
+      nameFollowHint.textContent = gotFollow ? '线下赛模式 · 名称由赛程接管' : '线下赛模式 · 赛程还没有场次';
+      nameFollowHint.title = '开关在 /offline 控制页顶部';
+    } else {
+      nameFollowHint.textContent = '';
+      nameFollowHint.title = '';
+    }
     if (document.activeElement !== upcomingInput) upcomingInput.value = cur?.upcoming || '';
     modeSel.value = cur?.mode || 'total';
     modeSel.disabled = cur?.status === 'finished';
-    nameBtn.disabled = cur?.status === 'finished';
-    nameInput.disabled = cur?.status === 'finished';
+    syncScoreModeUi();
+    renderOfflineCard();
     finishBtn.disabled = cur?.status === 'finished';
     randomBtn.disabled = cur?.status === 'finished';
 
@@ -1340,14 +1483,23 @@
 
   async function load() {
     try {
-      const [m, s, meta] = await Promise.all([
+      const [m, s, meta, cfg, off, libsRes] = await Promise.all([
         api('/api/match/state'),
         api('/api/score/state'),
         api('/api/music/meta'),
+        api('/api/config'),
+        api('/api/offline/state').catch(() => null),
+        api('/api/song-libraries', { quiet: true }).catch(() => null),
       ]);
+      S.offline = off?.state || null;
+      S.offlineMode = cfg?.config?.offline?.enabled === true;
       S.musicMeta = meta;
+      clear(libSel);
+      libSel.append(el('option', { value: '', text: '全部曲目库' }));
+      for (const l of libsRes?.items || []) {
+        libSel.append(el('option', { value: l.id, text: `${l.name}（${l.count} 首）` }));
+      }
       fillGenre(genreSel);
-      fillDiff(diffSel);
       applyScoreState(s.state);
       applyMatchState(m.state);
       await loadPeople();
@@ -1358,7 +1510,7 @@
   arcadeWS.watch('score.state', (v) => { if (v) applyScoreState(v); });
   arcadeWS.on('entities:changed', () => {
     loadPeople();
-    if (S.musicMeta) { fillGenre(genreSel); fillDiff(diffSel); }
+    if (S.musicMeta) fillGenre(genreSel);
   });
   load();
 })();

@@ -6,27 +6,217 @@
 <title>设置 · 街机音游赛事控制软件</title>
 <link rel="stylesheet" href="/shared/style.css">
 <style>
-  .settings-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-
-  .group-card { scroll-margin-top: calc(var(--toc-top, 76px) + 16px); }
-  .group-card > header .icon { font-size: 16px; }
-  .group-card > header .desc {
-    font-weight: 500; font-size: 12px; color: var(--text-mute);
-    margin-left: auto; max-width: 62%; text-align: right; line-height: 1.45;
+  .settings-layout {
+    display: grid;
+    grid-template-columns: minmax(220px, 248px) minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
   }
-  @media (max-width: 820px) { .group-card > header .desc { display: none; } }
+  @media (max-width: 880px) {
+    .settings-layout { grid-template-columns: minmax(0, 1fr); }
+  }
 
-  /* 字段网格：默认单列，宽屏双列（长文本字段跨两列） */
-  .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 22px; }
+  /* 左侧导航栏（粘性滚动） */
+  .toc-col { align-self: stretch; }
+  .toc {
+    position: sticky;
+    top: var(--toc-top, 72px);
+    max-height: calc(100vh - var(--toc-top, 72px) - 18px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .toc-head {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: var(--surface-2);
+  }
+  .toc-search {
+    width: 100%;
+    padding: 6px 10px;
+    font-size: 12.5px;
+    border-radius: var(--radius);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  .toc-search:focus { outline: none; border-color: var(--accent); }
+  .toc-mode {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11.5px;
+    color: var(--text-mute);
+  }
+  .toc-mode-btns { display: flex; gap: 4px; }
+  .toc-mode-btn {
+    padding: 2px 8px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 11px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .toc-mode-btn.on {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .toc-body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 8px;
+  }
+  .toc-tier-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+    padding: 7px 10px;
+    margin-top: 2px;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 13px;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .toc-tier-item:hover { background: var(--surface-3); color: var(--text); }
+  .toc-tier-item.on {
+    background: rgba(74, 158, 255, .14);
+    border-color: rgba(74, 158, 255, .42);
+    color: #fff;
+  }
+  .toc-sub {
+    margin: 2px 0 6px 8px;
+    padding-left: 8px;
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .toc-sub a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    color: var(--text-mute);
+    font-size: 12px;
+    font-weight: 500;
+    text-decoration: none;
+  }
+  .toc-sub a:hover { background: var(--surface-3); color: var(--text); text-decoration: none; }
+  .toc-sub a.on { color: #fff; background: rgba(255, 255, 255, .08); font-weight: 600; }
+  .toc-sub a.off { opacity: .62; }
+
+  .toc-badges { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .toc-dot {
+    font-size: 10px; font-weight: 700; padding: 0 5px; border-radius: 10px; line-height: 16px;
+    background: rgba(245, 196, 81, .16); color: #f5c451; border: 1px solid rgba(245, 196, 81, .4);
+  }
+  .toc-dot.err {
+    background: rgba(240, 86, 86, .18); color: #ff7b7b; border-color: rgba(240, 86, 86, .45);
+  }
+  .toc-dot.off {
+    background: transparent; color: var(--text-mute); border-color: var(--border); font-weight: 500;
+  }
+
+  /* 右侧内容区 */
+  .settings-grid { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .tier-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 2px 2px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .tier-banner:not(:first-child) { margin-top: 12px; }
+  .tier-banner h2 { margin: 0; font-size: 15px; font-weight: 700; color: var(--text); }
+  .tier-banner .sub { font-size: 12px; color: var(--text-mute); margin-top: 2px; }
+  .tier-quick-links { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  .group-card { scroll-margin-top: calc(var(--toc-top, 72px) + 12px); }
+  .group-card.is-disabled { border-color: var(--border); }
+  .group-card.is-disabled > header { background: rgba(255, 255, 255, .02); }
+  .group-card > header {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  .group-card > header .g-title { font-weight: 700; color: var(--text); }
+  .group-card > header .desc {
+    font-weight: 400; font-size: 12px; color: var(--text-mute);
+    margin-left: auto; max-width: 60%; text-align: right; line-height: 1.45;
+  }
+  @media (max-width: 820px) { .group-card > header .desc { max-width: 100%; text-align: left; margin-left: 0; } }
+
+  .state-pill {
+    font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 4px;
+    border: 1px solid var(--border); color: var(--text-mute); white-space: nowrap;
+  }
+  .state-pill.on {
+    background: rgba(62, 189, 117, .14); border-color: rgba(62, 189, 117, .42); color: #6be09a;
+  }
+  .state-pill.off {
+    background: rgba(255, 255, 255, .04); color: var(--text-mute);
+  }
+
+  /* 分区内子小节 */
+  .sub-section { margin-bottom: 14px; }
+  .sub-section:last-child { margin-bottom: 0; }
+  .sub-section-title {
+    font-size: 11.5px; font-weight: 700; letter-spacing: .04em;
+    color: var(--text-mute);
+    padding-bottom: 6px;
+    margin: 4px 0 12px;
+    border-bottom: 1px dashed var(--border);
+  }
+
+  /* 字段网格：宽屏两列，长字段与布尔卡片整洁对齐 */
+  .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 22px; align-items: start; }
+  .fields > .field { margin-bottom: 0; }
   .fields > .field.span2 { grid-column: 1 / -1; }
   @media (max-width: 980px) { .fields { grid-template-columns: minmax(0, 1fr); } }
 
-  .field .label-row { display: flex; align-items: center; gap: 7px; margin-bottom: 5px; }
+  .field.is-bool {
+    padding: 9px 11px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: rgba(255, 255, 255, .02);
+  }
+  .field.is-bool.is-danger {
+    border-color: rgba(240, 86, 86, .42);
+    background: rgba(240, 86, 86, .06);
+  }
+  .field.is-bool .check { margin: 0; }
+  .field.is-bool .help { margin-top: 5px; padding-left: 24px; }
+  .field.is-dirty > .label-row label,
+  .field.is-bool.is-dirty .check .label { color: #f5c451; }
+
+  .field .label-row { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; flex-wrap: wrap; }
   .field .label-row label { font-size: 12.5px; font-weight: 700; color: var(--text-dim); }
+  .field-path-tag {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--text-mute);
+    opacity: .65;
+  }
   .restart-badge {
-    font-size: 10.5px; font-weight: 700; padding: 0 6px; border-radius: 5px;
+    font-size: 10.5px; font-weight: 700; padding: 0 6px; border-radius: 4px;
     background: #33280e; border: 1px solid #7a5d13; color: #f5c451; white-space: nowrap;
   }
+  .restart-badge.sens { background: #2b2e33; border-color: #4b4f57; color: #b9bdc4; }
+  .restart-badge.danger { background: rgba(240, 86, 86, .16); border-color: rgba(240, 86, 86, .5); color: #ff8c8c; }
+
   .pw-wrap { position: relative; }
   .pw-wrap input { padding-right: 62px; }
   .pw-wrap .toggle {
@@ -37,20 +227,50 @@
   .pw-wrap .toggle:hover { color: var(--text); }
 
   .unit { position: relative; }
-  .unit input { padding-right: 44px; }
+  .unit input { padding-right: 48px; }
   .unit .u {
-    position: absolute; right: 11px; top: 50%; transform: translateY(-50%);
+    position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
     color: var(--text-mute); font-size: 11.5px; pointer-events: none;
   }
 
+  .adv-wrap { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px; }
+  .adv-body { margin-top: 12px; }
+
+  .guide-details {
+    margin-top: 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: rgba(255, 255, 255, .02);
+    padding: 8px 12px;
+    font-size: 12px;
+    color: var(--text-dim);
+    line-height: 1.65;
+  }
+  .guide-details summary { cursor: pointer; font-weight: 600; color: var(--text); }
+  .guide-details[open] summary { margin-bottom: 8px; }
+
+  .search-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 8px 12px;
+    border: 1px solid rgba(74, 158, 255, .4);
+    border-radius: var(--radius);
+    background: rgba(74, 158, 255, .09);
+    font-size: 12.5px;
+  }
+  .empty-search {
+    padding: 36px 16px; text-align: center; color: var(--text-mute);
+    border: 1px dashed var(--border); border-radius: var(--radius-lg);
+  }
+
+  /* 底部保存条 */
   .save-bar {
     position: sticky; bottom: 0; z-index: 40;
     display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
     padding: 11px 16px; margin-top: 16px;
     background: var(--surface);
     border: 1px solid var(--border); border-radius: var(--radius-lg);
-    backdrop-filter: none;
   }
+  .save-bar.dirty { border-color: rgba(245, 196, 81, .55); }
   .save-bar .dirty-dot {
     width: 8px; height: 8px; border-radius: 50%; background: var(--text-mute); flex: 0 0 auto;
   }
@@ -59,47 +279,9 @@
   .test-result { margin-top: 9px; font-size: 12.5px; line-height: 1.65; }
   .test-result pre {
     margin: 6px 0 0; padding: 8px 10px; background: #17181b;
-    border: 1px solid var(--border); border-radius: 8px;
+    border: 1px solid var(--border); border-radius: 6px;
     font-size: 11.5px; max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-all;
   }
-
-  /*
-   * 左侧目录跟随窗口滚动。
-   *
-   * ⚠️ 关键在于「目录列必须撑满整行」：父级 .cols 用 alignItems:start 时，
-   * 列高会收缩成目录自身的高度，sticky 元素在容器内没有任何可移动区间，
-   * 于是滚动时目录会跟着页面一起被推走（这就是之前「不好选择其他项目」的原因）。
-   * 给列加 align-self:stretch 后，列高 = 右侧内容高度，sticky 才有活动空间。
-   */
-  .toc-col { align-self: stretch; }
-  .toc {
-    position: sticky; top: var(--toc-top, 76px);
-    max-height: calc(100vh - var(--toc-top, 76px) - 18px);   /* 分组多时目录内部自己滚，不遮住页面 */
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-  .toc a {
-    display: block; padding: 5px 10px; border-radius: 7px;
-    color: var(--text-dim); font-size: 12.5px; font-weight: 600;
-  }
-  .toc a:hover { background: var(--surface-3); color: var(--text); text-decoration: none; }
-  .toc a.on { background: rgba(255,255,255,.10); color: #fff; }
-  /* 目录里的一级分类 */
-  .toc .toc-tier {
-    margin: 10px 0 3px; padding: 0 10px;
-    font-size: 10.5px; font-weight: 800; letter-spacing: .1em;
-    color: var(--text-mute);
-  }
-  .toc .toc-tier:first-child { margin-top: 2px; }
-  /* 正文里的一级分类标题 */
-  .tier-head {
-    display: flex; align-items: baseline; gap: 10px;
-    margin: 6px 0 -4px; padding: 0 2px 8px;
-    border-bottom: 1px solid var(--border);
-  }
-  .tier-head b { font-size: 14px; letter-spacing: .04em; }
-  .tier-head span { font-size: 11.5px; color: var(--text-mute); }
-  .tier-head:not(:first-child) { margin-top: 22px; }
 </style>
   <link rel="preload" href="/fonts/zihui-wenyihei.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="/shared/font.css">
@@ -113,10 +295,13 @@
 (function () {
   const { el, clear, esc } = ui;
 
-  const page = ui.mount({ current: '/settings', title: '设置', subtitle: '所有接口地址与运行参数都在这里配置 —— 切换单机 / 双机部署只需改本页，不需要动代码' });
+  const page = ui.mount({
+    current: '/settings',
+    title: '设置',
+    subtitle: '按分类整理全部运行参数；支持关键词搜索、单机 / 双机热改与即时连接探测',
+  });
 
-  // 顶栏是 sticky 且窄屏会换行，高度不是常数 —— 目录的 sticky 偏移必须跟着实测高度走，
-  // 否则换行后目录上半截会钻到顶栏底下。
+  // 顶栏是 sticky 且窄屏会换行，目录粘性偏移随实际高度更新
   function syncTocTop() {
     const bar = document.querySelector('.topbar');
     const h = bar ? bar.getBoundingClientRect().height : 56;
@@ -126,21 +311,69 @@
   window.addEventListener('resize', syncTocTop);
   if (window.ResizeObserver) new ResizeObserver(syncTocTop).observe(document.querySelector('.topbar'));
 
-  // 页面骨架：左侧目录 + 右侧分区卡片
-  const layout = el('div', { class: 'cols', style: { gridTemplateColumns: 'minmax(0,190px) minmax(0,1fr)', alignItems: 'start' } });
-  const tocCol = el('div', { class: 'toc-col' }, el('div', { class: 'card toc' },
-    el('header', null, '配置分区'),
-    el('div', { class: 'body tight', id: 'toc' }),
-  ));
+  // ══════════════════════════════════════════════════════
+  // 状态
+  // ══════════════════════════════════════════════════════
+  let SCHEMA = { tiers: [], groups: [], fields: [] };
+  let CFG = {};                 // 服务端当前配置（含掩码值）
+  let dirty = {};               // path -> 新值
+  let lastErrors = {};          // path -> 错误文案
+  let activeTier = 'basic';     // 当前选中的一级分类
+  let showAllTiers = false;     // false = 按分类查看（清晰不混乱）；true = 全部展开
+  let searchQuery = '';         // 关键词筛选
+  const openedAdv = new Set();  // 已展开「高级」的 groupId
+  const controls = new Map();   // path -> { input, field, get, set, reset, path, groupId }
+  const cards = new Map();      // groupId -> card element
+  let activeGroupId = '';
+
+  // ══════════════════════════════════════════════════════
+  // 页面骨架：左侧分类导航 + 右侧配置卡片
+  // ══════════════════════════════════════════════════════
+  const searchInput = el('input', {
+    class: 'toc-search',
+    type: 'search',
+    placeholder: '搜索设置项 / 参数路径…',
+    oninput: () => {
+      searchQuery = searchInput.value.trim();
+      renderMain();
+      renderToc();
+    },
+  });
+  const btnModeTier = el('button', {
+    class: 'toc-mode-btn on', type: 'button', text: '分类',
+    onclick: () => { showAllTiers = false; syncModeButtons(); render(); },
+  });
+  const btnModeAll = el('button', {
+    class: 'toc-mode-btn', type: 'button', text: '全部',
+    onclick: () => { showAllTiers = true; syncModeButtons(); render(); },
+  });
+
+  const tocBody = el('div', { class: 'toc-body', id: 'toc' });
+  const tocCol = el('div', { class: 'toc-col' },
+    el('div', { class: 'card toc' },
+      el('div', { class: 'toc-head' },
+        searchInput,
+        el('div', { class: 'toc-mode' },
+          el('span', { text: '视图模式' }),
+          el('div', { class: 'toc-mode-btns' }, btnModeTier, btnModeAll),
+        ),
+      ),
+      tocBody,
+    ),
+  );
   const mainCol = el('div', { class: 'settings-grid', id: 'groups' });
-  layout.append(tocCol, mainCol);
+  const layout = el('div', { class: 'settings-layout' }, tocCol, mainCol);
   page.append(layout);
 
   // 保存条
   const dirtyDot = el('span', { class: 'dirty-dot' });
   const dirtyText = el('span', { class: 'small dim', text: '没有未保存的修改' });
+  const btnDiscard = el('button', {
+    class: 'btn ghost sm', text: '放弃修改', style: { display: 'none' },
+    onclick: discardDirty,
+  });
   const saveBar = el('div', { class: 'save-bar' },
-    dirtyDot, dirtyText,
+    dirtyDot, dirtyText, btnDiscard,
     el('span', { class: 'spacer' }),
     el('button', { class: 'btn ghost sm', text: '重新载入', onclick: () => load(true) }),
     el('button', { class: 'btn ghost sm', text: '导出配置', onclick: exportConfig }),
@@ -150,12 +383,10 @@
   );
   page.append(saveBar);
 
-  // 状态
-  let SCHEMA = { groups: [], fields: [] };
-  let CFG = {};                 // 服务端当前配置（含掩码值）
-  let dirty = {};               // path -> 新值
-  const controls = new Map();   // path -> { input, field, get, set, path }
-  const cards = new Map();      // groupId -> card element
+  function syncModeButtons() {
+    btnModeTier.classList.toggle('on', !showAllTiers);
+    btnModeAll.classList.toggle('on', showAllTiers);
+  }
 
   // ══════════════════════════════════════════════════════
   // 加载
@@ -166,6 +397,9 @@
       SCHEMA = d.schema;
       CFG = d.config;
       dirty = {};
+      lastErrors = {};
+      const validTiers = (SCHEMA.tiers || []).map((t) => t.id);
+      if (!validTiers.includes(activeTier)) activeTier = validTiers[0] || 'basic';
       render();
       if (verbose) ui.ok('已重新载入服务端配置，未保存的修改已丢弃');
       applyHashAnchor();
@@ -173,98 +407,349 @@
   }
 
   // ══════════════════════════════════════════════════════
-  // 渲染
+  // 辅助计算
+  // ══════════════════════════════════════════════════════
+  function featureEnabled(feat) {
+    if (!feat) return true;
+    const f = {
+      obs: !!currentVal('features.obs'),
+      vmix: !!currentVal('features.vmix'),
+      replay: !!currentVal('features.replay'),
+      transitions: !!currentVal('features.transitions'),
+    };
+    if (feat === 'replay') return f.replay && f.vmix;
+    if (feat === 'transitions') return f.transitions && f.obs;
+    return !!f[feat];
+  }
+
+  function featureLabel(feat) {
+    return ({ obs: 'OBS 控制', vmix: 'vMix 控制', replay: '回放功能', transitions: '回放转场' })[feat] || feat;
+  }
+
+  function resolveGroupId(rawId) {
+    if (!rawId) return null;
+    const exact = (SCHEMA.groups || []).find((g) => g.id === rawId);
+    if (exact) return exact.id;
+    const aliased = (SCHEMA.groups || []).find((g) => Array.isArray(g.aliases) && g.aliases.includes(rawId));
+    return aliased ? aliased.id : null;
+  }
+
+  function dirtyCountForGroup(gid) {
+    let n = 0;
+    for (const f of SCHEMA.fields) {
+      if (f.group === gid && dirty[f.path] !== undefined) n++;
+    }
+    return n;
+  }
+
+  function errorCountForGroup(gid) {
+    let n = 0;
+    for (const f of SCHEMA.fields) {
+      if (f.group === gid && lastErrors[f.path]) n++;
+    }
+    return n;
+  }
+
+  function dirtyCountForTier(tierId) {
+    return SCHEMA.groups
+      .filter((g) => g.tier === tierId)
+      .reduce((acc, g) => acc + dirtyCountForGroup(g.id), 0);
+  }
+
+  function errorCountForTier(tierId) {
+    return SCHEMA.groups
+      .filter((g) => g.tier === tierId)
+      .reduce((acc, g) => acc + errorCountForGroup(g.id), 0);
+  }
+
+  function matchesSearch(f, g, q) {
+    if (!q) return true;
+    const low = q.toLowerCase();
+    const hay = [
+      f.label, f.path, f.help || '', f.section || '',
+      g?.label || '', g?.desc || '',
+      ...(f.options || []),
+      ...Object.values(f.optionLabels || {}),
+    ].join(' ').toLowerCase();
+    return low.split(/\s+/).every((tok) => hay.includes(tok));
+  }
+
+  // ══════════════════════════════════════════════════════
+  // 渲染：总控 + 左侧目录 + 右侧表单
   // ══════════════════════════════════════════════════════
   function render() {
+    renderToc();
+    renderMain();
+    syncDirty();
+  }
+
+  function renderToc() {
+    clear(tocBody);
+    const tiers = SCHEMA.tiers || [];
+    for (const tier of tiers) {
+      const groups = SCHEMA.groups.filter((g) => g.tier === tier.id && SCHEMA.fields.some((f) => f.group === g.id));
+      if (!groups.length) continue;
+
+      const isOn = !searchQuery && (showAllTiers || activeTier === tier.id);
+      const dCnt = dirtyCountForTier(tier.id);
+      const eCnt = errorCountForTier(tier.id);
+      const badges = el('span', { class: 'toc-badges' });
+      if (eCnt) badges.append(el('span', { class: 'toc-dot err', text: `${eCnt} 错` }));
+      if (dCnt) badges.append(el('span', { class: 'toc-dot', text: String(dCnt) }));
+
+      const tierBtn = el('button', {
+        class: `toc-tier-item${activeTier === tier.id && !showAllTiers && !searchQuery ? ' on' : ''}`,
+        type: 'button',
+        onclick: () => {
+          searchQuery = '';
+          searchInput.value = '';
+          activeTier = tier.id;
+          activeGroupId = groups[0]?.id || '';
+          render();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        },
+      }, el('span', { text: tier.label }), badges);
+      tocBody.append(tierBtn);
+
+      // 展开当前选中分类（或「全部」模式）下的子分区列表
+      if (isOn) {
+        const sub = el('div', { class: 'toc-sub' });
+        for (const g of groups) {
+          const gd = dirtyCountForGroup(g.id);
+          const ge = errorCountForGroup(g.id);
+          const enabled = featureEnabled(g.feature);
+          const gb = el('span', { class: 'toc-badges' });
+          if (ge) gb.append(el('span', { class: 'toc-dot err', text: String(ge) }));
+          else if (gd) gb.append(el('span', { class: 'toc-dot', text: String(gd) }));
+          else if (g.feature && !enabled) gb.append(el('span', { class: 'toc-dot off', text: '未开' }));
+
+          sub.append(el('a', {
+            href: `#${g.id}`,
+            class: `${activeGroupId === g.id ? 'on' : ''}${g.feature && !enabled ? ' off' : ''}`.trim(),
+            onclick: (e) => {
+              e.preventDefault();
+              jumpTo(g.id);
+            },
+          }, el('span', { text: g.label }), gb));
+        }
+        tocBody.append(sub);
+      }
+    }
+  }
+
+  function renderMain() {
     clear(mainCol);
-    clear(document.getElementById('toc'));
     controls.clear();
     cards.clear();
 
-    const toc = document.getElementById('toc');
-
-    /*
-     * 按一级分类（tier）分块渲染：常用 / 设备与连接 / 直播画面 / 比赛与互动 /
-     * 回放与转场 / 数据与日志。以前 20 多个分区平铺，找一项要滚很久。
-     */
+    const q = searchQuery;
     const tiers = SCHEMA.tiers || [{ id: null, label: '', desc: '' }];
-    const tierOf = (g) => (SCHEMA.tiers || []).find((t) => t.id === g.tier);
 
-    for (const tier of tiers) {
-      const groups = SCHEMA.groups.filter((g) => (tier.id ? g.tier === tier.id : true));
-      const visible = groups.filter((g) => SCHEMA.fields.some((f) => f.group === g.id));
-      if (!visible.length) continue;
+    if (q) {
+      let hitFields = 0;
+      let hitGroups = 0;
+      const frag = document.createDocumentFragment();
+      for (const g of SCHEMA.groups) {
+        const matched = SCHEMA.fields.filter((f) => f.group === g.id && matchesSearch(f, g, q));
+        if (!matched.length) continue;
+        hitGroups++;
+        hitFields += matched.length;
+        frag.append(renderGroupCard(g, matched, { forceExpandAll: true }));
+      }
+      mainCol.append(el('div', { class: 'search-banner' },
+        el('span', { text: `搜索「${q}」：找到 ${hitFields} 个设置项（分布在 ${hitGroups} 个分区）` }),
+        el('button', {
+          class: 'btn ghost sm', type: 'button', text: '清空搜索',
+          onclick: () => { searchQuery = ''; searchInput.value = ''; render(); },
+        }),
+      ));
+      if (!hitFields) {
+        mainCol.append(el('div', { class: 'empty-search', text: '没有匹配的设置项，换个关键词或参数名试试。' }));
+      } else {
+        mainCol.append(frag);
+      }
+      applyCurrentErrors();
+      return;
+    }
+
+    const tiersToRender = showAllTiers
+      ? tiers
+      : tiers.filter((t) => t.id === activeTier);
+
+    for (const tier of tiersToRender) {
+      const groups = SCHEMA.groups.filter((g) => (tier.id ? g.tier === tier.id : true))
+        .filter((g) => SCHEMA.fields.some((f) => f.group === g.id));
+      if (!groups.length) continue;
 
       if (tier.label) {
-        mainCol.append(el('div', { class: 'tier-head' },
-          el('b', { text: tier.label }),
-          tier.desc ? el('span', { text: tier.desc }) : null,
+        const quickLinks = el('div', { class: 'tier-quick-links' });
+        if (tier.id === 'basic') {
+          quickLinks.append(el('a', { class: 'btn ghost sm', href: '/standby', text: '待机画面控制台 →' }));
+        } else if (tier.id === 'match') {
+          quickLinks.append(
+            el('a', { class: 'btn ghost sm', href: '/music', text: '曲目库 →' }),
+            el('a', { class: 'btn ghost sm', href: '/offline', text: '线下赛 →' }),
+            el('a', { class: 'btn ghost sm', href: '/libraries', text: '自定义曲库 →' }),
+          );
+        } else if (tier.id === 'live') {
+          quickLinks.append(
+            el('a', { class: 'btn ghost sm', href: '/commentary', text: '解说控制台 →' }),
+            el('a', { class: 'btn ghost sm', href: '/cues', text: '话术模板 →' }),
+          );
+        } else if (tier.id === 'data') {
+          quickLinks.append(
+            el('a', { class: 'btn ghost sm', href: '/admin-setup', text: '后台密码设置 →' }),
+            el('a', { class: 'btn ghost sm', href: '/logs', text: '日志页 →' }),
+          );
+        }
+        mainCol.append(el('div', { class: 'tier-banner' },
+          el('div', null,
+            el('h2', { text: tier.label }),
+            tier.desc ? el('div', { class: 'sub', text: tier.desc }) : null,
+          ),
+          quickLinks.childNodes.length ? quickLinks : null,
         ));
-        toc.append(el('div', { class: 'toc-tier', text: tier.label }));
       }
 
-      for (const g of visible) {
-      const fields = SCHEMA.fields.filter((f) => f.group === g.id);
-      if (!fields.length) continue;
-
-      const basic = fields.filter((f) => !f.advanced);
-      const advanced = fields.filter((f) => f.advanced);
-
-      const body = el('div', { class: 'body' });
-      const grid = el('div', { class: 'fields' });
-      for (const f of basic) grid.append(renderField(f));
-      body.append(grid);
-
-      const card = el('div', { class: 'card group-card', id: `group-${g.id}`, dataset: { group: g.id } },
-        el('header', null,
-          el('span', { text: g.label }),
-          el('span', { class: 'desc', text: g.desc || '' }),
-        ),
-        body,
-      );
-
-      if (advanced.length) {
-        const advGrid = el('div', { class: 'fields' });
-        for (const f of advanced) advGrid.append(renderField(f));
-        const advBody = el('div', { class: 'body', style: { display: 'none', borderTop: '1px solid var(--border)' } }, advGrid);
-        const toggle = el('button', {
-          class: 'btn ghost sm', text: `▸ 高级（${advanced.length}）`,
-          style: { marginTop: '4px' },
-          onclick: () => {
-            const open = advBody.style.display === 'none';
-            advBody.style.display = open ? '' : 'none';
-            toggle.textContent = `${open ? '▾' : '▸'} 高级（${advanced.length}）`;
-          },
-        });
-        body.append(toggle, advBody);
+      // 设备 / 回放分类在对应功能关闭时给出集中引导提示条
+      if (tier.id === 'replay' && !featureEnabled('replay') && !featureEnabled('transitions')) {
+        mainCol.append(el('div', { class: 'note info' },
+          '「回放功能」与「回放转场」当前处于关闭状态，以下参数仅做预配置，不会连接设备或启动轮询。需要启用请前往 ',
+          el('a', { href: '#features', text: '常用与外观 → 功能开关', onclick: (e) => { e.preventDefault(); jumpTo('features'); } }),
+          '。',
+        ));
+      } else if (tier.id === 'device' && !featureEnabled('obs') && !featureEnabled('vmix')) {
+        mainCol.append(el('div', { class: 'note info' },
+          'OBS 控制与 vMix 控制当前均未开启；你可以先填好地址并点「测试连接」，需要正式接入时前往 ',
+          el('a', { href: '#features', text: '常用与外观 → 功能开关', onclick: (e) => { e.preventDefault(); jumpTo('features'); } }),
+          ' 开启。',
+        ));
       }
 
-      // 分区专属的「测试 / 操作」按钮
-      const actions = groupActions(g.id);
-      if (actions) body.append(el('div', { class: 'divider' }), actions);
-
-      mainCol.append(card);
-      cards.set(g.id, card);
-
-      toc.append(el('a', { href: `#${g.id}`, text: g.label, onclick: (e) => { e.preventDefault(); jumpTo(g.id); } }));
+      for (const g of groups) {
+        const fields = SCHEMA.fields.filter((f) => f.group === g.id);
+        mainCol.append(renderGroupCard(g, fields));
       }
     }
 
-    syncDirty();
+    applyCurrentErrors();
+  }
+
+  function renderGroupCard(g, fields, { forceExpandAll = false } = {}) {
+    const basic = forceExpandAll ? fields : fields.filter((f) => !f.advanced);
+    const advanced = forceExpandAll ? [] : fields.filter((f) => f.advanced);
+    const enabled = featureEnabled(g.feature);
+
+    const body = el('div', { class: 'body' });
+    appendFieldGroups(body, basic);
+
+    if (advanced.length) {
+      const advDirty = advanced.filter((f) => dirty[f.path] !== undefined).length;
+      const advErr = advanced.filter((f) => lastErrors[f.path]).length;
+      const isOpen = openedAdv.has(g.id) || advErr > 0;
+      if (advErr > 0) openedAdv.add(g.id);
+
+      const advBody = el('div', { class: 'adv-body', style: { display: isOpen ? '' : 'none' } });
+      appendFieldGroups(advBody, advanced);
+
+      const labelText = (open) => {
+        const extra = [];
+        if (advDirty) extra.push(`${advDirty} 项已改`);
+        if (advErr) extra.push(`${advErr} 处错误`);
+        return `${open ? '▾' : '▸'} 高级选项（${advanced.length}${extra.length ? ' · ' + extra.join('，') : ''}）`;
+      };
+      const toggle = el('button', {
+        class: 'btn ghost sm',
+        type: 'button',
+        text: labelText(isOpen),
+        onclick: () => {
+          const open = advBody.style.display === 'none';
+          advBody.style.display = open ? '' : 'none';
+          if (open) openedAdv.add(g.id); else openedAdv.delete(g.id);
+          toggle.textContent = labelText(open);
+        },
+      });
+      body.append(el('div', { class: 'adv-wrap' }, toggle, advBody));
+    }
+
+    const actions = groupActions(g.id);
+    if (actions) body.append(el('div', { class: 'divider' }), actions);
+
+    const statusPill = g.feature
+      ? el('span', {
+          class: `state-pill ${enabled ? 'on' : 'off'}`,
+          text: enabled ? '已启用' : `未启用（${featureLabel(g.feature)}）`,
+        })
+      : null;
+
+    const card = el('div', {
+      class: `card group-card${g.feature && !enabled ? ' is-disabled' : ''}`,
+      id: `group-${g.id}`,
+      dataset: { group: g.id },
+    },
+      el('header', null,
+        el('span', { class: 'g-title', text: g.label }),
+        statusPill,
+        el('span', { class: 'desc', text: g.desc || '' }),
+      ),
+      body,
+    );
+    cards.set(g.id, card);
+    return card;
+  }
+
+  /** 按字段的 section 属性拆成多个小节渲染；没有 section 时直接平铺在网格内 */
+  function appendFieldGroups(container, fields) {
+    if (!fields.length) return;
+    const buckets = [];
+    for (const f of fields) {
+      const sec = f.section || '';
+      const last = buckets[buckets.length - 1];
+      if (last && last.sec === sec) last.items.push(f);
+      else buckets.push({ sec, items: [f] });
+    }
+    for (const b of buckets) {
+      const grid = el('div', { class: 'fields' });
+      for (const f of b.items) grid.append(renderField(f));
+      if (b.sec) {
+        container.append(el('div', { class: 'sub-section' },
+          el('div', { class: 'sub-section-title', text: b.sec }),
+          grid,
+        ));
+      } else {
+        container.append(el('div', { class: 'sub-section' }, grid));
+      }
+    }
+  }
+
+  function isWideField(f) {
+    if (f.wide) return true;
+    return f.type === 'json' || f.type === 'textarea' || f.type === 'list' || f.type === 'list-number';
   }
 
   function renderField(f) {
     const value = dirty[f.path] !== undefined ? dirty[f.path] : getPath(CFG, f.path);
-    const field = el('div', { class: 'field', dataset: { path: f.path } });
+    const cls = ['field'];
+    if (isWideField(f)) cls.push('span2');
+    if (f.type === 'boolean') cls.push('is-bool');
+    if (f.danger) cls.push('is-danger');
+    if (dirty[f.path] !== undefined) cls.push('is-dirty');
+
+    const field = el('div', { class: cls.join(' '), dataset: { path: f.path } });
+    const badges = [
+      f.restart ? el('span', { class: 'restart-badge', text: '需重连 / 重启', title: '修改后需重连对应服务或重启进程' }) : null,
+      f.sensitive ? el('span', { class: 'restart-badge sens', text: '敏感' }) : null,
+      f.danger ? el('span', { class: 'restart-badge danger', text: '高危' }) : null,
+    ].filter(Boolean);
+
     field.append(el('div', { class: 'label-row' },
       el('label', { text: f.label }),
-      f.restart ? el('span', { class: 'restart-badge', text: '需重连', title: '修改后需要重新连接对应服务才生效' }) : null,
-      f.sensitive ? el('span', { class: 'restart-badge', style: { background: '#2b2e33', borderColor: '#4b4f57', color: '#b9bdc4' }, text: '敏感' }) : null,
+      ...badges,
+      el('span', { class: 'field-path-tag', text: f.path }),
     ));
 
     let input;
     const onChange = (v) => markDirty(f.path, v);
-    // 布尔项把标签挪进 switch 里，避免出现「标题 + 又一行同名标签」的重复
     const labelRow = field.firstChild;
 
     switch (f.type) {
@@ -272,14 +757,21 @@
         const cb = el('input', { type: 'checkbox', onchange: () => onChange(cb.checked) });
         cb.checked = !!value;
         input = cb;
-        // 复选框自带可点击标题，所以丢掉上面那行 label-row
         labelRow.remove();
-        field.append(el('label', { class: 'check' }, cb, el('span', { class: 'label', text: f.label })));
+        field.append(el('label', { class: 'check' },
+          cb,
+          el('span', { class: 'label', text: f.label }),
+          ...badges,
+          el('span', { class: 'field-path-tag', text: f.path }),
+        ));
         break;
       }
       case 'select': {
         const sel = el('select', { onchange: () => onChange(sel.value) });
-        for (const o of f.options || []) sel.append(el('option', { value: o, text: o, selected: o === value }));
+        for (const o of f.options || []) {
+          const text = f.optionLabels?.[o] || o;
+          sel.append(el('option', { value: o, text, selected: o === value }));
+        }
         input = sel;
         field.append(sel);
         break;
@@ -301,7 +793,11 @@
       case 'textarea':
       case 'json': {
         const val = f.type === 'json' ? JSON.stringify(value ?? {}, null, 2) : (value ?? '');
-        const ta = el('textarea', { placeholder: f.placeholder || '', oninput: () => onChange(parseMaybeJson(f, ta.value)) });
+        const ta = el('textarea', {
+          style: { fontFamily: f.type === 'json' ? 'var(--mono)' : '', fontSize: f.type === 'json' ? '12px' : '' },
+          placeholder: f.placeholder || '',
+          oninput: () => onChange(parseMaybeJson(f, ta.value)),
+        });
         ta.value = val;
         input = ta;
         field.append(ta);
@@ -322,9 +818,10 @@
           const hint = el('div', { class: 'help warn' });
           const upd = () => {
             const v = Number(inp.value) || 0;
-            hint.textContent = `≈ ${(v / 1000).toFixed(1)} 秒 · 须 ≤ vMix 回放会话缓冲容量（R10 待实测回填），超出会导致入点被静默截断`;
+            hint.textContent = `≈ ${(v / 1000).toFixed(1)} 秒 · 须 ≤ vMix 回放会话缓冲容量（R10），超出会导致入点被静默截断`;
           };
-          inp.addEventListener('input', upd); upd();
+          inp.addEventListener('input', upd);
+          upd();
           field.append(hint);
         }
         break;
@@ -338,9 +835,13 @@
         break;
       }
       case 'color': {
-        const inp = el('input', { type: 'color', value: value || '#ffffff', oninput: () => onChange(inp.value) });
+        const hexSpan = el('span', { class: 'mono small dim', text: String(value || '') });
+        const inp = el('input', {
+          type: 'color', value: value || '#ffffff',
+          oninput: () => { hexSpan.textContent = inp.value; onChange(inp.value); },
+        });
         input = inp;
-        field.append(el('div', { class: 'inline' }, inp, el('span', { class: 'mono small dim', text: String(value || '') })));
+        field.append(el('div', { class: 'inline' }, inp, hexSpan));
         break;
       }
       case 'url':
@@ -357,7 +858,7 @@
     }
 
     controls.set(f.path, {
-      input, field, path: f.path,
+      input, field, path: f.path, groupId: f.group,
       get: () => {
         if (f.type === 'boolean') return input.checked;
         if (f.type === 'json') return parseMaybeJson(f, input.value);
@@ -369,11 +870,10 @@
         if (f.type === 'json') { input.value = JSON.stringify(v ?? {}, null, 2); return; }
         input.value = Array.isArray(v) ? v.join(', ') : (v ?? '');
       },
-      /** 回滚到服务端当前值 */
       reset: () => controls.get(f.path).set(getPath(CFG, f.path)),
     });
 
-    // 图片类配置：可以直接从媒体库挑，不用手动复制 URL
+    // 图片类配置支持直接从媒体库选取
     if (f.path === 'cast.camLogo' || f.path === 'cast.camCarouselImages') {
       const multi = f.path === 'cast.camCarouselImages';
       field.append(el('button', {
@@ -403,7 +903,7 @@
 
   function linkifyHelp(text) {
     return esc(text)
-      .replace(/(http:\/\/[^\s，。]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')
+      .replace(/(https?:\/\/[^\s，。]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')
       .replace(/\*\*(.+?)\*\*/g, '<strong style="color:#e6e9f0">$1</strong>')
       .replace(/★/g, '')
       .replace(/⚠️|⚠/g, '<span style="color:#f5c451">⚠</span>');
@@ -411,27 +911,40 @@
 
   function parseMaybeJson(f, raw) {
     if (f.type !== 'json') return raw;
-    try { return raw.trim() === '' ? {} : JSON.parse(raw); } catch { return raw; }   // 非法 JSON 原样提交，让服务端报路径错误
+    try { return raw.trim() === '' ? {} : JSON.parse(raw); } catch { return raw; }
   }
 
   // ══════════════════════════════════════════════════════
-  // 分区专属操作
+  // 分区专属操作区
   // ══════════════════════════════════════════════════════
   function groupActions(groupId) {
     switch (groupId) {
       case 'features':
         return el('div', { class: 'note info', html:
-          '勾选后<strong>保存即生效</strong>，不需要重启：开启会立即连接对应设备并启动轮询，取消则断开并停止轮询。<br>'
-          + '依赖关系：<strong>回放</strong>需要先开 <strong>vMix 控制</strong>；<strong>回放转场</strong>需要先开 <strong>OBS 控制</strong>。'
-          + '未启用时顶部导航不会显示对应页面，首页会标注「未启用」。' });
+          '勾选后<strong>保存即生效</strong>，无需重启。依赖关系：<strong>回放功能</strong>依赖 <strong>vMix 控制</strong>；<strong>回放转场</strong>依赖 <strong>OBS 控制</strong>。关闭时服务端不建立连接，也不轮询设备。' });
+      case 'standby':
+        return el('div', { class: 'inline' },
+          el('a', { class: 'btn sm', href: '/standby', text: '打开待机画面控制台（带实时预览）→' }),
+        );
+      case 'offline':
+        return el('div', { class: 'inline' },
+          el('a', { class: 'btn sm', href: '/offline', text: '打开线下赛控制台 →' }),
+          el('a', { class: 'btn sm ghost', href: '/libraries', text: '管理自定义曲库 →' }),
+        );
+      case 'cast':
+      case 'castcam':
+        return el('div', { class: 'inline' },
+          el('a', { class: 'btn sm', href: '/commentary', text: '打开解说控制台（合并预览与调参）→' }),
+          el('a', { class: 'btn sm ghost', href: groupId === 'cast' ? '/cast?preview=1&demo=1' : '/render/castcam?preview=1', target: '_blank', text: '新窗口预览 →' }),
+        );
       case 'obs':
-        return testRow('obs', '测试 OBS 连接', '会做一次独立的 WebSocket 握手，不影响正在使用的连接。');
+        return testRow('obs', '测试 OBS 连接', '发起独立 WebSocket 握手，不干扰活动连接。');
       case 'vmix':
-        return testRow('vmix', '测试 vMix 连接', '发一次不带参数的 GET /api/（与心跳同款），并顺带探测回放输入。');
+        return testRow('vmix', '测试 vMix 连接', '请求 GET /api/ 并顺带探测 Replay 输入。');
       case 'gameAudio': {
         const out = el('div', { class: 'test-result', style: { display: 'none' } });
         const statusLine = el('div', { class: 'small muted', text: '正在读取游戏音频状态…' });
-        const idInput = el('input', { type: 'number', min: '1', step: '1', placeholder: '曲目 ID，例如 487', style: { width: '190px' } });
+        const idInput = el('input', { type: 'number', min: '1', step: '1', placeholder: '曲目 ID，例如 487', style: { width: '180px' } });
         const scanBtn = el('button', { class: 'btn sm', type: 'button', text: '扫描游戏目录' });
         const clearBtn = el('button', { class: 'btn sm ghost', type: 'button', text: '清理预览缓存' });
         const testBtn = el('button', { class: 'btn sm ghost', type: 'button', text: '试听预览' });
@@ -453,31 +966,25 @@
           clear(out);
           const isScanned = !!d.index;
           statusLine.textContent = d.configuredDir
-            ? (isScanned ? describe(d) : '游戏目录已配置，但还没有扫描（点「扫描游戏目录」）')
+            ? (isScanned ? describe(d) : '游戏目录已配置，但尚未扫描（请点击「扫描游戏目录」）')
             : '尚未配置游戏目录';
           statusLine.className = `small ${d.configuredDir ? (isScanned ? 'muted' : 'dim') : 'muted'}`;
 
-          out.append(el('div', { class: `note ${isScanned ? 'ok' : 'warn'}`,
+          out.append(el('div', {
+            class: `note ${isScanned ? 'ok' : 'warn'}`,
             text: isScanned
               ? `${scannedResult ? '扫描完成：' : ''}${describe(d)}`
-              : (d.errors?.[0] || '没有扫描到 cueFile。请确认填的是包含 data / option 的游戏根目录。') }));
-
+              : (d.errors?.[0] || '未扫描到 cueFile，请确认填写包含 data / option 的游戏根目录。'),
+          }));
           if (d.gameDir && d.configuredDir && d.gameDir !== d.configuredDir) {
-            out.append(el('div', { class: 'note info mt8',
-              text: '刚才扫描的是输入框中的目录。点「保存修改」后，播放预览才会使用这个目录。' }));
+            out.append(el('div', { class: 'note info mt8', text: '刚才扫描的是输入框中的目录，点「保存修改」后预览才会生效。' }));
           }
-          if (d.errors?.length) {
-            out.append(el('pre', { text: d.errors.slice(0, 8).join('\n') }));
-          }
+          if (d.errors?.length) out.append(el('pre', { text: d.errors.slice(0, 8).join('\n') }));
         }
 
         async function refresh() {
-          try {
-            const d = await ui.api('/api/game-audio/status');
-            show(d);
-          } catch (e) {
-            statusLine.textContent = `读取失败：${e.message}`;
-          }
+          try { show(await ui.api('/api/game-audio/status')); }
+          catch (e) { statusLine.textContent = `读取失败：${e.message}`; }
         }
 
         scanBtn.onclick = () => ui.withBusy(scanBtn, async () => {
@@ -485,10 +992,8 @@
             const dir = String(currentVal('gameAudio.gameDir') || '').trim();
             const d = await ui.api('/api/game-audio/scan', { method: 'POST', body: { gameDir: dir } });
             show(d, { scannedResult: true });
-            ui.ok(d.index ? `扫描完成：${d.index.ids} 首曲目` : '扫描完成，但没有找到 cueFile');
-          } catch (e) {
-            ui.warn(`扫描失败：${e.message}`);
-          }
+            ui.ok(d.index ? `扫描完成：${d.index.ids} 首曲目` : '扫描完成，但未找到 cueFile');
+          } catch (e) { ui.warn(`扫描失败：${e.message}`); }
         });
 
         clearBtn.onclick = () => ui.withBusy(clearBtn, async () => {
@@ -496,9 +1001,7 @@
             const d = await ui.api('/api/game-audio/cache/clear', { method: 'POST', body: {} });
             ui.ok(`已清理 ${d.removed} 个缓存文件（${(d.bytes / 1024 / 1024).toFixed(1)} MB）`);
             refresh();
-          } catch (e) {
-            ui.warn(`清理失败：${e.message}`);
-          }
+          } catch (e) { ui.warn(`清理失败：${e.message}`); }
         });
 
         testBtn.onclick = () => {
@@ -507,70 +1010,60 @@
           const audio = new Audio(`/api/audio/preview?id=${id}`);
           audio.volume = Number(currentVal('gameAudio.volume')) || 0.8;
           audio.play().then(() => ui.ok(`正在试听曲目 ${id} 的预览`))
-            .catch(() => ui.warn('试听失败：请先保存设置并确认游戏目录已经扫描、该 ID 存在音频'));
+            .catch(() => ui.warn('试听失败：请先保存设置并确认游戏目录已扫描、该 ID 存在音频'));
         };
 
         refresh();
         return el('div', null,
-          el('div', { class: 'note info', html:
-            '这项功能用于在 OBS 里播放本地游戏曲目的短预览。使用前：<br>'
-            + '1. 填游戏安装根目录（包含 <code>data</code> 与 <code>option</code> 或 <code>bin/option</code>），保存设置；<br>'
-            + '2. 点「扫描游戏目录」确认能按 ID 找到 <code>cueFile/cueFileXXXXXX/*.awb</code>；<br>'
-            + '3. 在 OBS 的随机选曲 / 选手选曲展示浏览器源里勾选「通过 OBS 控制音频」，'
-            + '并在音频混合器确认该源没有静音；如果开了监听，请设为「监听并输出」。<br>'
-            + '浏览器直接打开时，如果底部出现「点击启用声音」，点一下即可（浏览器默认禁止无操作自动播放）；'
-            + 'OBS 浏览器源里右键「交互」点一次同样有效。之后同一页面会记住授权，预览音频会带缓入缓出自动播放。'
-            + '建议关闭该浏览器源的「不可见时关闭源」，避免每次切场景都重新加载页面、需要再授权一次。<br>'
-            + '4. 随机选曲控制页与选手选曲展示控制页都可以单独关闭预览音频。<br>'
-            + '双人选手选曲展示默认播放 P1 的第一首展示曲目；单人展示播放当前选手的曲目。'
-            + '<br><br>程序只读游戏目录中的 <code>cueFile</code> 音频文件，不会修改游戏文件，也不会读取存档或其他数据；'
-            + '解码后的 WAV 缓存在程序的 <code>data/audio-cache</code>。不同版本 / 区服的音频密钥可能不同，'
-            + '如果扫描到了曲目但试听失败，通常是版本或区服不匹配。' }),
-          el('div', { class: 'inline mt12' }, scanBtn, clearBtn),
-          statusLine,
+          el('div', { class: 'inline' }, scanBtn, clearBtn, statusLine),
           out,
-          el('div', { class: 'divider' }),
-          el('div', { class: 'inline' }, idInput, testBtn,
-            el('span', { class: 'small muted', text: '试听使用已保存的设置；修改目录后请先保存。' })),
+          el('div', { class: 'inline mt12' }, idInput, testBtn,
+            el('span', { class: 'small muted', text: '试听使用已保存的目录与参数。' })),
+          el('details', { class: 'guide-details mt12' },
+            el('summary', { text: '使用说明与 OBS 音频设置步骤' }),
+            el('div', { html:
+              '1. 填游戏安装根目录（含 <code>data</code> 与 <code>option</code> / <code>bin/option</code>），保存后点「扫描游戏目录」；<br>'
+              + '2. 在 OBS 的随机选曲 / 选手选曲展示浏览器源勾选「通过 OBS 控制音频」，确认混音器未静音（需监听请设「监听并输出」）；<br>'
+              + '3. 若首次无声，在 OBS 源右键「交互」点一次页面底部「启用声音」，并关闭「不可见时关闭源」避免重复授权；<br>'
+              + '4. 程序只读 <code>cueFile</code>，不改游戏文件；WAV 缓存在 <code>data/audio-cache</code>。不同区服密钥不同，扫描成功但试听失败通常是区服不匹配。' }),
+          ),
         );
       }
       case 'cnMusic':
-        return el('div', null,
-          el('div', { class: 'note info', html:
-            '国服曲目与定数来自 <a href="https://maimai.lxns.net/docs/api/chunithm" target="_blank" rel="noopener">LXNS 公共 API</a>。'
-            + '自动同步只会在后台拉取并生成「待确认更新」，仍需在 <a href="/music">曲目库</a> 弹窗里手动确认后才会写入。'
-            + '<br>日服定数与曲绘来自本地游戏目录，目录在「游戏音频」分区设置；导入入口也在 <a href="/music">曲目库</a>。' }),
-          el('div', { class: 'inline mt12' },
-            el('a', { class: 'btn sm', href: '/music', text: '打开曲目库 →' }),
-            el('span', { class: 'small muted', text: '在曲目库可切换日服 / 国服定数、导入游戏曲目、手动同步国服数据。' }),
-          ),
+        return el('div', { class: 'inline' },
+          el('a', { class: 'btn sm', href: '/music', text: '打开曲目库 →' }),
+          el('span', { class: 'small muted', html: '数据源：<a href="https://maimai.lxns.net/docs/api/chunithm" target="_blank" rel="noopener">LXNS 公共 API</a>；同步差异须在曲目库页手动确认。' }),
         );
       case 'transitions':
         return el('div', null,
           el('div', { class: 'inline' },
-            el('button', { class: 'btn sm', text: '读取 OBS 当前转场与覆盖', onclick: (e) => ui.withBusy(e.target, async () => { const d = await ui.api('/api/transitions/refresh', { method: 'POST' }); ui.ok(`已读取：当前转场 ${d.current?.name || '—'}`); }) }),
-            el('button', { class: 'btn sm', text: '把配置中的覆盖写回 OBS', onclick: (e) => ui.withBusy(e.target, async () => { const d = await ui.api('/api/transitions/applyOverrides', { method: 'POST' }); const bad = (d.results || []).filter((x) => !x.ok); bad.length ? ui.warn(`${bad.length} 个场景下发失败`) : ui.ok('全部场景覆盖已写回 OBS'); }) }),
+            el('button', { class: 'btn sm', type: 'button', text: '读取 OBS 当前转场与覆盖', onclick: (e) => ui.withBusy(e.target, async () => { const d = await ui.api('/api/transitions/refresh', { method: 'POST' }); ui.ok(`已读取：当前转场 ${d.current?.name || '—'}`); }) }),
+            el('button', { class: 'btn sm', type: 'button', text: '将配置覆盖写回 OBS', onclick: (e) => ui.withBusy(e.target, async () => { const d = await ui.api('/api/transitions/applyOverrides', { method: 'POST' }); const bad = (d.results || []).filter((x) => !x.ok); bad.length ? ui.warn(`${bad.length} 个场景下发失败`) : ui.ok('全部场景覆盖已写回 OBS'); }) }),
           ),
-          el('div', { class: 'note warn mt12', html: 'stinger 的 <strong>Transition Point 是实例自身属性，obs-websocket 无法修改</strong>，必须由操作员在 OBS 里手动设置（设在不透明区正中）。' }),
+          el('div', { class: 'note warn mt12', html: 'Stinger 的 <strong>Transition Point 无法通过 obs-websocket 修改</strong>，必须在 OBS 内手动设在不透明区正中。' }),
         );
       case 'server':
         return el('div', null,
-          el('div', { class: 'note info', html: '修改端口后需要<strong>重启服务进程</strong>才会生效（页面顶部会给出提示）。双机部署时把监听地址设为 <code>0.0.0.0</code> 才能让解说端平板访问。' }),
+          el('div', { class: 'note info', html: '修改端口或监听地址后需<strong>重启服务进程</strong>生效。双机部署请保持监听地址为 <code>0.0.0.0</code>。' }),
           el('div', { class: 'inline mt12' },
-            el('a', { class: 'btn sm', href: '/admin-setup', text: '后台密码设置（仅内网）' }),
-            el('span', { class: 'small muted', text: '修改登录密码 / 初始化密码；该页面只接受内网请求。' }),
+            el('a', { class: 'btn sm', href: '/admin-setup', text: '后台密码设置（仅内网）→' }),
+            el('span', { class: 'small muted', text: '安全初始化 / 修改后台密码、管理锁定 IP 与外网输出权限。' }),
           ),
         );
       case 'logging':
         return el('div', { class: 'inline' },
-          el('button', { class: 'btn sm', text: '复制日志目录路径', onclick: (e) => ui.withBusy(e.target, () => copyPath('logs')) }),
-          el('button', { class: 'btn sm ghost', text: '查看日志页 →', onclick: () => { location.href = '/logs'; } }),
+          el('button', { class: 'btn sm', type: 'button', text: '复制日志目录路径', onclick: (e) => ui.withBusy(e.target, () => copyPath('logs')) }),
+          el('a', { class: 'btn sm ghost', href: '/logs', text: '打开日志页 →' }),
+        );
+      case 'cue':
+        return el('div', { class: 'inline' },
+          el('a', { class: 'btn sm', href: '/cues', text: '管理话术模板 →' }),
+          el('button', { class: 'btn sm ghost', type: 'button', text: '复制数据目录路径', onclick: (e) => ui.withBusy(e.target, () => copyPath('data')) }),
         );
       case 'render':
       case 'media':
-      case 'cue':
         return el('div', { class: 'inline' },
-          el('button', { class: 'btn sm ghost', text: '复制目录路径', onclick: (e) => ui.withBusy(e.target, () => copyPath(groupId === 'media' ? 'media' : 'data')) }),
+          el('button', { class: 'btn sm ghost', type: 'button', text: '复制目录路径', onclick: (e) => ui.withBusy(e.target, () => copyPath(groupId === 'media' ? 'media' : 'data')) }),
           groupId === 'render' ? el('a', { class: 'btn sm ghost', href: '/render/main?preview=1&guides=1', target: '_blank', text: '打开渲染端预览 →' }) : null,
         );
       default:
@@ -580,7 +1073,7 @@
 
   function testRow(kind, label, note) {
     const out = el('div', { class: 'test-result', style: { display: 'none' } });
-    const btn = el('button', { class: 'btn sm', text: label, onclick: () => runTest(kind, btn, out) });
+    const btn = el('button', { class: 'btn sm', type: 'button', text: label, onclick: () => runTest(kind, btn, out) });
     return el('div', null, el('div', { class: 'inline' }, btn, note ? el('span', { class: 'small muted', text: note }) : null), out);
   }
 
@@ -619,19 +1112,13 @@
       if (d.hasReplay && d.replayInput) {
         lines.push(`回放输入：${d.replayInput.title || '(无标题)'} · 编号 ${d.replayInput.number} · 状态 ${d.replayInput.state} · 时长 ${d.replayInput.duration}`);
       } else {
-        lines.push('未在 vMix 中检测到 type="Replay" 的输入 —— 回放功能需要 vMix 4K / Pro / Max 并已建立回放会话');
+        lines.push('未在 vMix 中检测到 type="Replay" 输入 —— 回放需 vMix 4K / Pro / Max 并建立回放会话');
       }
     }
     if (d.error) lines.push(`错误：${d.error}`);
     if (lines.length) out.append(el('pre', { text: lines.join('\n') }));
     if (d.note) out.append(el('div', { class: 'small muted mt8', text: d.note }));
     if (d.hint) out.append(el('div', { class: 'small muted mt8', text: d.hint }));
-  }
-
-  function fmtProbe(p) {
-    if (!p) return '未测试';
-    if (!p.reachable) return `不可达（${p.message || p.reason}）`;
-    return `可达 · ${p.message || ''} ${p.note ? '· ' + p.note : ''}`.trim();
   }
 
   function currentVal(path) {
@@ -657,32 +1144,50 @@
         ta.remove();
       }
       ui.ok(`已复制路径：${p}`);
-    } catch (e) {
-      ui.warn(`读取路径失败：${e.message}`);
-    }
+    } catch (e) { ui.warn(`读取路径失败：${e.message}`); }
   }
 
   // ══════════════════════════════════════════════════════
-  // 脏值跟踪与保存
+  // 脏值跟踪、错误定位与保存
   // ══════════════════════════════════════════════════════
   function markDirty(path, value) {
     const orig = getPath(CFG, path);
     if (JSON.stringify(value) === JSON.stringify(orig)) delete dirty[path];
     else dirty[path] = value;
+
+    const c = controls.get(path);
+    if (c) c.field.classList.toggle('is-dirty', dirty[path] !== undefined);
     syncDirty();
+    renderToc();
+  }
+
+  function discardDirty() {
+    dirty = {};
+    lastErrors = {};
+    render();
+    ui.ok('已放弃所有未保存修改');
   }
 
   function syncDirty() {
-    const n = Object.keys(dirty).length;
+    const keys = Object.keys(dirty);
+    const n = keys.length;
     const btn = document.getElementById('btnSave');
     btn.disabled = n === 0;
+    btnDiscard.style.display = n === 0 ? 'none' : '';
     saveBar.classList.toggle('dirty', n > 0);
-    dirtyText.textContent = n === 0 ? '没有未保存的修改' : `${n} 项未保存的修改`;
-    dirtyText.className = n === 0 ? 'small dim' : 'small';
-    if (n === 0) clearAllErrors();
+    if (n === 0) {
+      dirtyText.textContent = '没有未保存的修改';
+      dirtyText.className = 'small dim';
+      clearAllErrors();
+    } else {
+      const preview = keys.slice(0, 3).join(', ') + (n > 3 ? ` 等 ${n} 项` : '');
+      dirtyText.textContent = `${n} 项未保存修改（${preview}）`;
+      dirtyText.className = 'small';
+    }
   }
 
   function clearAllErrors() {
+    lastErrors = {};
     for (const { field } of controls.values()) {
       field.classList.remove('error');
       const e = field.querySelector('.err');
@@ -690,28 +1195,41 @@
     }
   }
 
-  function showErrors(errors) {
-    clearAllErrors();
-    let first = null;
-    for (const [path, msg] of Object.entries(errors || {})) {
+  function applyCurrentErrors() {
+    for (const [path, msg] of Object.entries(lastErrors)) {
       const c = controls.get(path);
       if (!c) continue;
       c.field.classList.add('error');
       const e = c.field.querySelector('.err');
       if (e) { e.textContent = msg; e.style.display = ''; }
-      if (!first) first = c.field;
     }
-    if (first) { first.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-    return Object.keys(errors || {}).length;
+  }
+
+  function showErrors(errors) {
+    lastErrors = { ...(errors || {}) };
+    const paths = Object.keys(lastErrors);
+    if (!paths.length) return 0;
+
+    // 自动切到首个报错字段所在分类，并展开所在「高级」区
+    const firstField = SCHEMA.fields.find((f) => f.path === paths[0]);
+    if (firstField) {
+      const g = SCHEMA.groups.find((x) => x.id === firstField.group);
+      if (g && !showAllTiers && !searchQuery && g.tier && g.tier !== activeTier) {
+        activeTier = g.tier;
+      }
+      if (firstField.advanced) openedAdv.add(firstField.group);
+    }
+    render();
+    const firstCtrl = controls.get(paths[0]);
+    if (firstCtrl) firstCtrl.field.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return paths.length;
   }
 
   async function save() {
     const patch = {};
-    for (const [path, value] of Object.entries(dirty)) {
-      // JSON 字段解析失败时原样提交，服务端会回报带路径的错误
-      patch[path] = value;
-    }
+    for (const [path, value] of Object.entries(dirty)) patch[path] = value;
     if (!Object.keys(patch).length) return;
+
     const btn = document.getElementById('btnSave');
     await ui.withBusy(btn, async () => {
       try {
@@ -722,12 +1240,9 @@
         const reconnect = (d.changed || []).some((p) => /^(obs|vmix)\./.test(p));
         const needRestart = (d.changed || []).some((p) => /^server\.(overlayPort|controlPort|host)$/.test(p));
         ui.ok(`已保存 ${d.changed?.length || 0} 项${(d.changed || []).length > 48 ? '' : '：' + (d.changed || []).slice(0, 6).join(', ')}${(d.changed || []).length > 6 ? ' …' : ''}`);
-        if (reconnect) ui.warn('连接地址已变更，服务正在用新地址重连（状态条会实时反映结果）');
-        if (needRestart) ui.warn('服务端口已变更 —— 需要重启服务进程才会生效');
-        syncDirty();
-        // 重新渲染以反映服务端归一化后的值（如 "1,2,3" → [1,2,3]）
+        if (reconnect) ui.warn('连接地址已变更，服务正在使用新地址重连');
+        if (needRestart) ui.warn('服务端口或监听地址已变更 —— 需重启服务进程后生效');
         render();
-        applyHashAnchor();
       } catch (e) {
         if (e.data && e.data.errors) {
           const n = showErrors(e.data.errors);
@@ -747,41 +1262,54 @@
     const a = el('a', { href: URL.createObjectURL(blob), download: `config-${new Date().toISOString().slice(0, 10)}.json` });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    ui.ok('配置已导出（敏感字段为掩码值，导入后需重新填写密码 / 令牌）');
+    ui.ok('配置已导出（敏感字段为掩码值，导入后需重填密码 / 令牌）');
   }
 
   function importConfig() {
     const ta = el('textarea', { style: { minHeight: '260px', fontFamily: 'var(--mono)', fontSize: '12px' }, placeholder: '把 config.json 的内容粘贴到这里…' });
-    const file = el('input', { type: 'file', accept: '.json,application/json', onchange: async () => {
-      const f = file.files?.[0]; if (!f) return;
-      ta.value = await f.text();
-    } });
+    const file = el('input', {
+      type: 'file', accept: '.json,application/json',
+      onchange: async () => {
+        const f = file.files?.[0];
+        if (f) ta.value = await f.text();
+      },
+    });
     const m = ui.modal({
       title: '导入配置',
       wide: true,
       body: el('div', null,
-        el('div', { class: 'note warn', html: '导入会<strong>整体替换</strong>当前配置。掩码值（含 •）会被忽略，导入后需要重新填写 OBS 密码。' }),
+        el('div', { class: 'note warn', html: '导入会<strong>整体替换</strong>当前配置。掩码值（含 •）会被忽略，导入后需重填 OBS 密码等敏感字段。' }),
         el('div', { class: 'field mt12' }, el('label', { text: '选择文件' }), file),
         el('div', { class: 'field' }, el('label', { text: '或直接粘贴 JSON' }), ta),
       ),
       footer: [
         el('button', { class: 'btn ghost', text: '取消', onclick: () => m.close() }),
-        el('button', { class: 'btn primary', text: '导入并覆盖', onclick: async (e) => {
-          let parsed;
-          try { parsed = JSON.parse(ta.value); } catch (err) { ui.err(`JSON 解析失败：${err.message}`); return; }
-          await ui.withBusy(e.target, async () => {
-            try {
-              await ui.api('/api/config/import', { method: 'POST', body: { config: parsed } });
-              m.close(); ui.ok('配置已导入'); load(true); refreshMonitorLink();
-            } catch (err) {
-              if (err.data?.errors) {
-                const list = Object.entries(err.data.errors).map(([k, v]) => `${k}：${v}`).join('\n');
-                ui.err('导入被拒绝，配置存在问题', { title: '校验失败' });
-                ui.modal({ title: '配置校验错误', width: 700, body: el('pre', { class: 'note danger', style: { whiteSpace: 'pre-wrap' }, text: list }), footer: [el('button', { class: 'btn', text: '关闭', onclick: (ev) => ev.target.closest('.modal-back').remove() })] });
+        el('button', {
+          class: 'btn primary', text: '导入并覆盖',
+          onclick: async (e) => {
+            let parsed;
+            try { parsed = JSON.parse(ta.value); } catch (err) { ui.err(`JSON 解析失败：${err.message}`); return; }
+            await ui.withBusy(e.target, async () => {
+              try {
+                await ui.api('/api/config/import', { method: 'POST', body: { config: parsed } });
+                m.close();
+                ui.ok('配置已导入');
+                load(true);
+              } catch (err) {
+                if (err.data?.errors) {
+                  const list = Object.entries(err.data.errors).map(([k, v]) => `${k}：${v}`).join('\n');
+                  ui.err('导入被拒绝，配置存在问题', { title: '校验失败' });
+                  ui.modal({
+                    title: '配置校验错误',
+                    width: 700,
+                    body: el('pre', { class: 'note danger', style: { whiteSpace: 'pre-wrap' }, text: list }),
+                    footer: [el('button', { class: 'btn', text: '关闭', onclick: (ev) => ev.target.closest('.modal-back').remove() })],
+                  });
+                }
               }
-            }
-          });
-        } }),
+            });
+          },
+        }),
       ],
     });
   }
@@ -801,59 +1329,61 @@
   }
 
   // ══════════════════════════════════════════════════════
-  // 锚点定位（支持 /settings#replay、/settings#cue 这类深链接）
+  // 锚点定位（兼容 /settings#cast、#features、#replay、#theme 等深链接）
   // ══════════════════════════════════════════════════════
-  function jumpTo(groupId, { flash = true } = {}) {
+  function jumpTo(rawId, { flash = true } = {}) {
+    const groupId = resolveGroupId(rawId);
+    if (!groupId) return;
+    const g = SCHEMA.groups.find((x) => x.id === groupId);
+    if (!g) return;
+
+    const needSwitch = !!searchQuery || (!showAllTiers && g.tier && g.tier !== activeTier);
+    activeGroupId = groupId;
+    if (needSwitch) {
+      searchQuery = '';
+      searchInput.value = '';
+      if (g.tier) activeTier = g.tier;
+      render();
+    } else {
+      renderToc();
+    }
+
     const card = cards.get(groupId);
     if (!card) return;
     card.scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (flash) {
       card.classList.remove('section-flash');
-      void card.offsetWidth;          // 强制重排以便重播动画
+      void card.offsetWidth;
       card.classList.add('section-flash');
       setTimeout(() => card.classList.remove('section-flash'), 2600);
-      highlightToc(groupId);
     }
-  }
-
-  function highlightToc(groupId) {
-    for (const a of document.querySelectorAll('#toc a')) a.classList.remove('on');
-    const a = document.querySelector(`#toc a[href="#${groupId}"]`);
-    if (a) a.classList.add('on');
   }
 
   function applyHashAnchor() {
     const id = (location.hash || '').replace(/^#/, '');
     if (!id) return;
-    setTimeout(() => jumpTo(id), 120);
+    setTimeout(() => jumpTo(id), 80);
   }
 
   window.addEventListener('hashchange', applyHashAnchor);
 
-  // ══════════════════════════════════════════════════════
-  // 工具
-  // ══════════════════════════════════════════════════════
   function getPath(obj, path) {
     return String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
   }
 
-  // 离开页面前提醒未保存
   window.addEventListener('beforeunload', (e) => {
     if (Object.keys(dirty).length) { e.preventDefault(); e.returnValue = ''; }
   });
 
-  // Ctrl+S 保存
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
   });
 
-  // WS 推来的配置变更（别的页面改的）→ 提示
   window.arcadeWS?.start({});
   window.arcadeWS?.on('patch', (m) => {
     if (m.path === 'config.restartRequired') ui.warn(m.value?.msg || '服务端口已变更，需重启服务');
   });
 
-  // 启动
   load();
 })();
 </script>

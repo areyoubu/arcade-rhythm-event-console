@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createEdgeServer } from '../remote/edge.mjs';
 import { startAgent } from '../remote/agent.mjs';
+import { exportPolicy } from '../remote/policy.mjs';
 
 const EDGE_TOKEN = 'edge-test-secret-123456';
 const LOCAL_TOKEN = 'local-test-secret-123456';
@@ -111,6 +112,10 @@ before(async () => {
         return rs.end('<!doctype html><title>join</title>');
       }
       if (u.pathname === '/api/match/state') return sendJson(rs, 200, { ok: true, secret: 'CONTROL_ONLY' });
+      if (u.pathname === '/api/config') return sendJson(rs, 200, { ok: true, secret: 'ADMIN_CONFIG' });
+      if (u.pathname === '/api/custom/public') return sendJson(rs, 200, { ok: true, feature: 'dynamic-get' });
+      if (u.pathname === '/api/custom/submit') return sendJson(rs, 200, { ok: true, feature: 'dynamic-post', body: body ? JSON.parse(body) : null });
+      if (u.pathname === '/api/custom/hot') return sendJson(rs, 200, { ok: true, feature: 'hot-updated' });
       return sendJson(rs, 404, { ok: false });
     });
   });
@@ -292,5 +297,81 @@ test('★ Agent token 不匹配时无法接入', async () => {
   } finally {
     bad.stop();
     await closeServer(wrongEdge);
+  }
+});
+
+test('★★ 动态白名单同步：本地新增公开 API 无需重启/重打包 Edge 即可转发，后台接口仍被拦截', async () => {
+  const dynEdge = createEdgeServer({
+    host: '127.0.0.1', port: 0, agentToken: EDGE_TOKEN,
+    rateGeneral: 1000, maxBodyBytes: 2048, timeoutMs: 3000, quiet: true,
+  });
+  const port = await listen(dynEdge);
+  const base = `http://127.0.0.1:${port}`;
+  const basePol = exportPolicy();
+  const a = startAgent({
+    edgeUrl: `ws://127.0.0.1:${port}/tunnel`,
+    token: EDGE_TOKEN,
+    localUpstream: mockUrl,
+    remoteToken: LOCAL_TOKEN,
+    reconnectMinMs: 200,
+    reconnectMaxMs: 500,
+    quiet: true,
+    policy: {
+      get: [...basePol.get, '/api/custom/public', '/api/config', '/api/match/state'],
+      post: [...basePol.post, '/api/custom/submit'],
+      getPrefix: [...basePol.getPrefix],
+    },
+  });
+  try {
+    await waitFor(async () => {
+      const r = await fetch(`${base}/healthz`);
+      const d = await r.json();
+      return r.status === 200 && d.agentConnected === true && d.policyDynamic === true;
+    }, 8000, '动态策略 Agent 接入');
+
+    const g = await fetch(`${base}/api/custom/public`);
+    assert.equal(g.status, 200);
+    assert.equal((await g.json()).feature, 'dynamic-get');
+
+    const p = await fetch(`${base}/api/custom/submit`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ pick: 42 }),
+    });
+    assert.equal(p.status, 200);
+    const pd = await p.json();
+    assert.equal(pd.feature, 'dynamic-post');
+    assert.equal(pd.body.pick, 42);
+
+    const wrongMethod = await fetch(`${base}/api/custom/submit`);
+    assert.equal(wrongMethod.status, 405);
+    await wrongMethod.text();
+
+    // 即使策略里夹带了管理/控制接口，也必须被 Edge 纵深黑名单拦截
+    const cfgDenied = await fetch(`${base}/api/config`);
+    assert.equal(cfgDenied.status, 404);
+    await cfgDenied.text();
+    const stateDenied = await fetch(`${base}/api/match/state`);
+    assert.equal(stateDenied.status, 404);
+    await stateDenied.text();
+
+    // 运行时热更新白名单（无需断线重连）
+    const hotBefore = await fetch(`${base}/api/custom/hot`);
+    assert.equal(hotBefore.status, 404);
+    await hotBefore.text();
+
+    a.updatePolicy({
+      get: [...basePol.get, '/api/custom/public', '/api/custom/hot'],
+      post: [...basePol.post, '/api/custom/submit'],
+      getPrefix: [...basePol.getPrefix],
+    });
+
+    await waitFor(async () => (await fetch(`${base}/api/custom/hot`)).status === 200, 4000, '热更新白名单生效');
+    const hotAfter = await fetch(`${base}/api/custom/hot`);
+    assert.equal(hotAfter.status, 200);
+    assert.equal((await hotAfter.json()).feature, 'hot-updated');
+  } finally {
+    a.stop();
+    await closeServer(dynEdge);
   }
 });

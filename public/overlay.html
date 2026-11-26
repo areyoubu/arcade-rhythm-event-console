@@ -521,13 +521,13 @@
 
   function colorEditor(def) {
     const key = def.key;
-    const raw = String(S.draft[key] ?? def.default ?? '#d9d9d4');
+    const raw = String(S.draft[key] ?? def.default ?? '#d9a441');
     const hexOk = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(raw);
-    const pick = el('input', { type: 'color', value: hexOk ? normHex(raw) : '#d9d9d4' });
+    const pick = el('input', { type: 'color', value: hexOk ? normHex(raw) : '#d9a441' });
     const txt = el('input', { type: 'text', value: raw, style: { width: '116px', flex: '0 0 auto', fontFamily: 'var(--mono)' } });
     pick.oninput = () => { txt.value = pick.value; setDraft(key, pick.value); };
     txt.oninput = () => { setDraft(key, txt.value); if (/^#[0-9a-f]{6}$/i.test(txt.value)) pick.value = txt.value; };
-    return el('div', { class: 'inline' }, pick, txt, el('span', { class: 'small muted', text: '十六进制色值，如 #d9d9d9' }));
+    return el('div', { class: 'inline' }, pick, txt, el('span', { class: 'small muted', text: '十六进制色值，如 #d9a441' }));
   }
 
   function singleImageEditor(def) {

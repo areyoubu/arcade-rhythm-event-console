@@ -4,7 +4,8 @@
 
 - 现场签到 `/join` + `POST /api/lottery/join`
 - 手机扫码选曲 `/pick` + `/api/music*`、`/api/match/public`、`POST /api/match/pick`
-- 签到页用到的 `/shared/style.css`
+- 线下赛手机选曲 `/mpick` + `/api/offline/public`、`POST /api/offline/pick/*`
+- 页面静态资源 `/shared/style.css`、`/shared/font.css`、`/covers/*`、`/fonts/*`
 
 控制台、OBS 浏览器源、比分、设置、日志、WebSocket **一律不开放到公网**。
 
@@ -12,8 +13,8 @@
 
 | 拓扑 | 适用 | 入口 |
 |---|---|---|
-| **A. 分离网络（推荐）** | 公网机器和本体不在同一网络；本体没有公网 IP | `edge.mjs` + `agent.mjs` |
-| **B. 同网络直连** | 公网远端能直接访问主控制台（同机 / 同内网） | `index.mjs` |
+| **A. 分离网络（推荐）** | 公网机器和本体不在同一网络；本体没有公网 IP | 单文件 `dist/arcade-remote-server.exe`（或 `启动远端服务器.bat`）+ `启动本地端.bat` |
+| **B. 同网络直连** | 公网远端能直接访问主控制台（同机 / 同内网） | `remote/index.mjs` |
 
 ---
 
@@ -21,140 +22,96 @@
 
 ```
 公网手机
-   │ HTTPS
+   │ HTTPS / HTTP
    ▼
-┌──────────────────────────────┐
-│ 公网机器（有公网 IP）          │
-│ edge.mjs  :8790              │  ← 白名单 / 限流 / body 上限 / 安全头
-└──────────────┬───────────────┘
-               │ WSS 长连接（由内网主动发起）
-               │ Bearer token 认证
-               ▼
-┌──────────────────────────────┐
-│ 内网机器（主控制台一侧）       │
-│ agent.mjs                    │  ← 再次校验白名单、限流、超时
-│   │ http://127.0.0.1:3000    │
-│   ▼                          │
-│ 主控制台（无公网 IP）          │
-└──────────────────────────────┘
+┌───────────────────────────────────────────┐
+│ 公网机器（只需单文件 arcade-remote-server.exe）│
+│ Edge :8790 ← 限流 / 安全头 / 纵深黑名单      │
+└───────────────────┬───────────────────────┘
+                    │ WSS 长连接（由内网主动发起）
+                    │ Bearer token 认证 + 自动同步最新公开白名单
+                    ▼
+┌───────────────────────────────────────────┐
+│ 本地机器（双击 启动本地端.bat）              │
+│ 内置 Agent + 主控制台 :3000                 │
+│ （未连公网或公网断开时，本地选曲仍正常运行） │
+└───────────────────────────────────────────┘
 ```
 
 要点：**内网 Agent 主动出站连接公网 Edge**。所以：
 
 - 内网路由器**不需要**给主控制台或 Agent 开任何入站端口；
 - 公网 Edge 无法直接访问主控制台；
-- 公网只能看到 Edge 的端口；主控制台继续只服务现场局域网。
+- 公网只能看到 Edge 的端口；主控制台继续服务现场局域网（断网时局域网选曲与签到完全不受影响）；
+- **单侧更新，无需两边维护**：Agent 接入时会把本地 `remote/policy.mjs` 的最新公开路由表同步给 Edge。后续新增或修改公开选曲页面 / API，只需更新本地并重启本地端，公网服务器的 `.exe` **不用重新打包或替换**（同时 Edge 内置纵深黑名单，管理/控制/OBS 渲染路径永远不可被同步放行）。
 
-### A0. 图形配置台 + 一键启动（推荐）
+### A0. 最简上手：单文件 `.exe` + 根目录两个脚本（推荐）
 
-两端各有一个**只监听 `127.0.0.1`** 的本地配置台，双击对应脚本即可打开：
+| 场景 | 操作 | 说明 |
+|---|---|---|
+| **打包公网单文件 exe** | `npm run build:remote` | 生成 `dist/arcade-remote-server.exe`（基于 Node SEA，公网机无需安装 Node.js） |
+| **公网机器启动** | 双击 `arcade-remote-server.exe`（或源码根目录 `启动远端服务器.bat`） | 首次运行自动在同目录生成 `edge.config.json` 与 32 字节随机密钥并打印出来 |
+| **本地机器配对** | 运行 `启动本地端.bat --setup`（或编辑 `remote/agent.config.json`） | 打开本地配置台 `http://127.0.0.1:8789/`，填入公网地址与隧道密钥并保存 |
+| **本地机器日常启动** | 双击根目录 **`启动本地端.bat`** | 自动启动主控 + 公网隧道；若未配置远端，则自动以纯本地模式运行 |
 
-| 机器 | 双击 | 配置台地址 | 自动启动 |
-|---|---|---|---|
-| 公网机器 | `remote/start-edge-gui.bat` | `http://127.0.0.1:8788/` | Edge |
-| 内网机器 | `remote/start-agent-gui.bat` | `http://127.0.0.1:8789/` | 主控 + Agent |
-
-在资源管理器里直接双击即可；如果在 cmd 里运行，用 `.\start-edge-gui.bat`（有些环境禁用了
-当前目录直接执行）。脚本内容全部是 ASCII，避免 cmd 把 UTF-8 中文当成命令解析。
-
-配置台可以：
-
-- 可视化编辑 `edge.config.json` / `agent.config.json`，每个字段都有说明和校验；
-- 点「生成」创建 32 字节随机密钥（base64url，43 位），并自动复制；
-- 启动 / 停止 / 重启 Edge、Agent、主控，实时查看日志；
-- 公网端直接显示「Agent 已连接 / 等待 Agent」，不用再手敲 `curl /healthz`；
-- 页面内嵌接入步骤和完整的密钥规则。
-
-命令行等价：
+常用可选参数：
 
 ```bash
-node remote/setup.mjs --role=edge  --auto-start   # 公网机器
-node remote/setup.mjs --role=agent --auto-start   # 内网机器
-# --port 18788 换配置台端口；--no-open 不打开浏览器
+# 本地端
+启动本地端.bat                  # 正常启动（有远端配置则自动连隧道，无配置则纯本地）
+启动本地端.bat --setup          # 打开本地图形配置台（配对远端地址与密钥）
+启动本地端.bat --local-only     # 强制纯本地模式，不连远端
+
+# 公网端（源码运行）
+启动远端服务器.bat               # 直接启动 Edge（首次自动生成 remote/edge.config.json）
+启动远端服务器.bat --gui         # 打开公网端图形配置台（http://127.0.0.1:8788/）
 ```
 
-配置文件是唯一真源：`start-edge.bat` / `start-agent.bat` 不再用环境变量覆盖配置；
-内网端启动主控时，由 `remote/start-main.mjs` 从 `agent.config.json` 读取 `remoteToken`
-并注入 `LP_REMOTE_TOKEN`，不需要在两处手写同一个密钥。
-
-**配置台自身的安全**：只绑定 `127.0.0.1`；校验 `Host` 防 DNS rebinding；所有写操作
-需要页面内嵌的一次性令牌（跨站页面拿不到，也没有 CORS）；关闭窗口 / Ctrl+C 会停止
-由它启动的服务。正式活动需要长期常驻时，仍建议用下方 B6 的 systemd / Windows 服务方式。
-
-> 同一个服务不要同时用配置台和 `start-edge.bat` / `start-agent.bat` 启动，
-> 否则会出现两个 Agent 互相顶替（Agent 已对「被顶替」做了 15 秒退避，避免无限抖动）。
-> 配置台启动前会探测已运行的 Edge / 主控，不会重复 spawn。
+> 同一个服务不要同时用图形配置台和命令行/脚本重复启动，否则会出现两个 Agent 互相顶替（Agent 已对「被顶替」做了 15 秒退避，避免无限抖动）。
 
 #### 密钥规则（务必按这个来）
 
 1. **两把密钥分工不同**：
    - 隧道密钥 = Edge 的 `agentToken` = Agent 的 `token`，只负责 Edge ↔ Agent 的准入；
-   - IP 密钥 = Agent 的 `remoteToken` = 主控的 `LP_REMOTE_TOKEN`，只负责把真实访客 IP 转给主控。
+   - IP 密钥 = Agent 的 `remoteToken` = 主控的 `LP_REMOTE_TOKEN`，只负责把真实访客 IP 转给主控（`启动本地端.bat` 会自动从 `agent.config.json` 读取并注入）。
    不要混用，也不要两把填同一个值。
 2. 隧道密钥在**两台机器上逐字符一致**；IP 密钥在 **Agent 与主控上逐字符一致**。
-3. 长度至少 24 位，推荐 32 字节随机（43 位）。配置台的「生成」使用
-   `crypto.randomBytes(32).toString('base64url')`。
-4. 字符只用 `A-Z a-z 0-9 - _`。不要用空格、引号、`% ! ^ & | < >`，这些会让 `.bat`
-   或环境变量截断 / 展开。
-5. 轮换顺序：先在 Edge 改 `agentToken` 并重启 Edge；再把同一新值填到 Agent 的 `token`
-   并重启 Agent。改 `remoteToken` 时，主控和 Agent 都要重启。轮换期间公网会短暂断线。
+3. 长度至少 24 位，推荐 32 字节随机（43 位，`base64url`）。首次启动 Edge 或在配置台点「生成」都会自动生成安全随机密钥。
+4. 字符只用 `A-Z a-z 0-9 - _`。不要用空格、引号、`% ! ^ & | < >`。
+5. 轮换顺序：先在 Edge 改 `agentToken` 并重启 Edge；再把同一新值填到 Agent 的 `token` 并重启本地端。
 6. 泄露后立即轮换；不要写进 URL、二维码、截图、聊天记录或版本库。
 7. 公网只开放 Edge 的端口（默认 8790），**不要**映射主控的 3000 / 3001。
-8. 没有域名和证书时只能走 `ws://`，隧道密钥在公网链路上是明文；拿到域名后套
-   Caddy / nginx / Cloudflare，改用 `wss://`。
+8. 没有域名和证书时只能走 `ws://`，隧道密钥在公网链路上是明文；拿到域名后套 Caddy / nginx / Cloudflare，改用 `wss://`。
 
 ### A1. 公网机器（有公网 IP）
 
-**方式一：图形配置台（推荐）**
+**方式一：单文件 `.exe`（最推荐，零依赖）**
 
-1. 把 `remote/` 整个目录复制到公网机器；
-2. 双击 `start-edge-gui.bat`，浏览器会自动打开 `http://127.0.0.1:8788/`；
-3. 端口保持 8790，在「Agent 隧道密钥」点「生成」；
-4. 点「保存并启动」，日志出现「等待内网 Agent…」即正常；
-5. 把刚生成的密钥整串复制，填到内网 Agent 配置台的「Edge 隧道密钥」。
+1. 在本地电脑执行 `npm run build:remote` 生成 `dist/arcade-remote-server.exe`；
+2. 只把 `arcade-remote-server.exe` 复制到公网 Windows 服务器任意目录，双击运行；
+3. 首次运行会自动在同目录生成 `edge.config.json`（含 32 字节随机 `agentToken`）并在窗口打印出来；
+4. 放行端口（默认 TCP `8790`），把 `agentToken` 复制给本地端即可。
 
-首次运行脚本会自动检查并安装 `ws` 依赖（只复制 `remote/` 时需要）。
-
-**方式二：命令行**
+**方式二：源码直接运行（Windows / Linux 均适用）**
 
 ```bash
-# 从项目里复制 remote/ 到公网机器（只需要 remote/ 这个目录）
-cd remote
-npm install            # 只装 ws
-cp edge.config.example.json edge.config.json
-# 编辑 edge.config.json：agentToken / TLS / 端口
-node edge.mjs
-```
-
-或者直接在完整项目里运行：
-
-```bash
-cp remote/edge.config.example.json remote/edge.config.json
-npm run edge
+# Windows：双击根目录 启动远端服务器.bat（加 --gui 打开配置台）
+# 或命令行：
+npm run edge              # 首次运行同样自动生成 remote/edge.config.json
 ```
 
 Edge 默认监听 `0.0.0.0:8790`，等待内网 Agent 通过 `/tunnel` 接入。
 首次可以先用 HTTP 测试，正式开放前建议配置 TLS（见 A7）。
 
-### A2. 内网机器（本体一侧）
+### A2. 内网机器（本地端）
 
-**方式一：图形配置台（推荐）**
-
-1. 双击 `start-agent-gui.bat`，浏览器打开 `http://127.0.0.1:8789/`；
-2. 填写 Edge 地址（有域名用 `wss://域名/tunnel`，纯 IP 暂无证书用 `ws://IP:8790/tunnel`）；
-3. 把公网 Edge 生成的隧道密钥粘贴到「Edge 隧道密钥」；
-4. 在「真实客户端 IP 密钥」点「生成」，保存配置；
-5. 之后启动主控与 Agent 都由配置台管理（「保存并启动」会先起主控，再重启 Agent）。
-
-如果走命令行，主控和 Agent 分两个进程：
-
-```bash
-# 在项目根目录 —— 主控：remoteToken 从 agent.config.json 读取并注入 LP_REMOTE_TOKEN
-start-main.bat                  # 或 node remote/start-main.mjs
-
-# 另开一个窗口 —— Agent（在项目根目录或 remote/ 下运行均可）
-node remote/agent.mjs           # 读取 remote/agent.config.json
-```
+1. 首次配对：运行 `启动本地端.bat --setup`（打开 `http://127.0.0.1:8789/`），或手动编辑 `remote/agent.config.json`：
+   - `edgeUrl`：有域名填 `wss://你的域名/tunnel`，纯 IP 暂无证书填 `ws://公网IP:8790/tunnel`；
+   - `token`：粘贴公网 Edge 的 `agentToken`；
+   - `remoteToken`：点「生成」或填一段随机字符串（用于真实公网访客 IP 限流）。
+2. 日常开播：直接双击根目录 **`启动本地端.bat`**（或命令行 `npm run local`）。
+   - 启动器会自动把 `remoteToken` 注入主控 `LP_REMOTE_TOKEN`，启动主控后自动拉起 Agent 隧道；
+   - 若不想连公网（或公网服务器暂未开机），本地 `/pick`、`/mpick`、`/join` 仍可照常在局域网使用。
 
 Agent 只主动出站连接 Edge，内网不需要开放端口。
 代理链路会把 `X-Remote-Token` / `X-Remote-Client-IP` / `X-Forwarded-For` 带给主服务；
@@ -165,10 +122,10 @@ Agent 只主动出站连接 Edge，内网不需要开放端口。
 
 在「设置」里把：
 
-- **抽奖与签到 → 公网签到地址**：`https://你的公网域名`
+- **抽奖与签到 → 公网签到地址**：`https://你的公网域名`（或 `http://公网IP:8790`）
 - **比赛计分与选曲 → 公网选曲地址**：同一个地址
 
-二维码会自动指向 `.../join` / `.../pick`，实际由 Edge 承接，再经隧道到 Agent。
+二维码会自动指向 `.../join` / `.../pick` / `.../mpick`，实际由 Edge 承接，再经隧道到 Agent。
 
 ### A4. 验证
 
@@ -309,7 +266,7 @@ node remote/index.mjs
 - `http://127.0.0.1:8787/healthz`：健康检查（同时检查上游是否可达）
 - `http://127.0.0.1:8787/join`、`/pick`：两个公共页
 
-Windows 也可以直接双击 `remote/start-remote.bat`（先编辑里面的 upstream / token / 端口）。
+命令行也可以直接用 `npm run remote`（读取 `remote/config.json`）启动同网直连模式。
 
 ### 主控制台要改的两处
 
@@ -534,9 +491,8 @@ Environment=LP_REMOTE_TOKEN=<与 remote token 相同>
 
 ### Windows
 
-- 手动：双击 `remote/start-remote.bat`；
-- 常驻：用 NSSM / 任务计划程序把 `node remote\index.mjs` 注册为服务，
-  工作目录设为项目根目录，并在系统环境变量里设置 `LP_REMOTE_TOKEN`。
+- 推荐（分离网络）：公网机直接运行单文件 `dist/arcade-remote-server.exe`（或 `启动远端服务器.bat`），本地机双击 `启动本地端.bat`；
+- 常驻：用 NSSM / 任务计划程序把 `arcade-remote-server.exe`（或 `node remote\edge.mjs`）注册为 Windows 服务即可。
 
 ---
 
@@ -562,7 +518,7 @@ Environment=LP_REMOTE_TOKEN=<与 remote token 相同>
 
 - 只代理了 `/join` / `/pick`，签到页 / 选曲页需要的 `/shared/style.css`、
   `/shared/font.css`、`/fonts/*`、`/covers/*` 已在白名单；
-- 如果自定义了签到页 / 选曲页并引用了别的静态资源，需要同步往 `remote/policy.mjs` 加白名单。
+- 如果自定义了签到页 / 选曲页并引用了别的静态资源或新增了公开 API，只需同步更新本地的 `remote/policy.mjs` 并重启本地端，公网 Edge 会自动同步最新白名单，无需重新部署远端 `.exe`。
 
 **想临时关掉公网入口**
 

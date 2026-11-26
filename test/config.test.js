@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DEFAULT_CONFIG, FIELD_SCHEMA, CONFIG_GROUPS,
+  DEFAULT_CONFIG, FIELD_SCHEMA, CONFIG_GROUPS, CONFIG_TIERS,
   validateConfig, normalizeConfig, deepMerge, getPath, setPath, extractKnownFields,
 } from '../server/config-schema.js';
 
@@ -217,11 +217,25 @@ test('★ 每个配置节的每个顶层键都必须在 schema 里可配，或�
   assert.deepEqual(unregistered, [], `这些配置节没有在设置页登记，用户无法配置：${unregistered.join(', ')}`);
 });
 
-test('设置页分组都有对应字段，且字段的 group 都存在', () => {
-  const ids = new Set(CONFIG_GROUPS.map((g) => g.id));
+test('设置页分组都有对应字段，且字段的 group / tier / type / 默认值 都合法', () => {
+  const tierIds = new Set(CONFIG_TIERS.map((t) => t.id));
+  const groupIds = new Set(CONFIG_GROUPS.map((g) => g.id));
+  const validTypes = new Set(['string', 'password', 'number', 'port', 'ms', 'boolean', 'select', 'textarea', 'json', 'url', 'color', 'list', 'list-number']);
+
+  for (const g of CONFIG_GROUPS) {
+    assert.ok(tierIds.has(g.tier), `分组 ${g.id} 的 tier「${g.tier}」不存在`);
+    assert.ok(FIELD_SCHEMA.some((f) => f.group === g.id), `分组 ${g.id} 没有任何字段`);
+  }
   for (const f of FIELD_SCHEMA) {
-    assert.ok(ids.has(f.group), `字段 ${f.path} 的 group「${f.group}」没有对应的分区定义`);
+    assert.ok(groupIds.has(f.group), `字段 ${f.path} 的 group「${f.group}」没有对应的分区定义`);
     assert.ok(f.label, `字段 ${f.path} 缺少中文标签`);
+    assert.ok(validTypes.has(f.type), `字段 ${f.path} 的 type「${f.type}」不合法`);
+    assert.notEqual(getPath(DEFAULT_CONFIG, f.path), undefined, `字段 ${f.path} 在 DEFAULT_CONFIG 中不存在（可能是废弃字段）`);
+    if (f.optionLabels) {
+      for (const k of Object.keys(f.optionLabels)) {
+        assert.ok(f.options?.includes(k), `字段 ${f.path} 的 optionLabels 含未定义选项「${k}」`);
+      }
+    }
   }
 });
 

@@ -143,11 +143,12 @@
   // ── 筛选 + 列表 ─────────────────────────────────────────
   const search = el('input', { type: 'search', placeholder: '搜索曲名 / 曲师 / ID…' });
   const genreSel = el('select', null, el('option', { value: '', text: '全部分类' }));
-  const diffSel = el('select', null,
-    el('option', { value: '', text: '全部难度' }),
-    ...DIFF_ORDER.map((k) => el('option', { value: k, text: k.toUpperCase() })),
-    el('option', { value: 'we', text: "WORLD'S END" }),
-  );
+  const diffPicker = ui.difficultyPicker({
+    selected: [],
+    includeWe: true,
+    compact: true,
+    onChange: (arr) => { S.difficulty = arr.join(','); S.offset = 0; loadList(); },
+  });
   const cnChk = el('input', { type: 'checkbox' });
   const countText = el('span', { class: 'small muted' });
   const tbody = el('tbody');
@@ -161,7 +162,6 @@
     qTimer = setTimeout(() => { S.q = search.value.trim(); S.offset = 0; loadList(); }, 250);
   };
   genreSel.onchange = () => { S.genre = genreSel.value; S.offset = 0; loadList(); };
-  diffSel.onchange = () => { S.difficulty = diffSel.value; S.offset = 0; loadList(); };
   cnChk.onchange = () => { S.cnOnly = cnChk.checked; S.offset = 0; loadList(); };
   reloadBtn.onclick = () => reload(true);
 
@@ -233,7 +233,7 @@
     ),
     el('div', { class: 'body' },
       el('div', { class: 'music-toolbar mb12' },
-        search, genreSel, diffSel,
+        search, genreSel, diffPicker.el,
         el('label', { class: 'check' }, cnChk, el('span', { class: 'label', text: '仅国服' })),
       ),
       el('div', { class: 'music-table-wrap' },

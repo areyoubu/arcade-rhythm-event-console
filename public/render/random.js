@@ -27,9 +27,10 @@
   };
 
   // 公共控制器负责：浏览器自动播放被拦截时的「点击启用声音」提示 + 缓入缓出
+  const MUTE = Q.get('mute') === '1';
   const previewAudio = window.createPreviewAudio(el.audio);
   function stopPreviewAudio() { previewAudio.stop(); }
-  function playPreviewAudio(audio) { previewAudio.play(audio); }
+  function playPreviewAudio(audio) { if (!MUTE) previewAudio.play(audio); }
 
   if (Q.get('static') === '1' && el.video) {
     el.video.hidden = true;

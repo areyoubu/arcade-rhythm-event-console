@@ -12,6 +12,7 @@
 
   const Q = new URLSearchParams(location.search);
   const PREVIEW = Q.get('preview') === '1';
+  const MUTE = Q.get('mute') === '1';
   const CANVAS = { width: 1920, height: 1080 };
 
   const $ = (id) => document.getElementById(id);
@@ -32,7 +33,53 @@
   // 公共控制器负责：浏览器自动播放被拦截时的「点击启用声音」提示 + 缓入缓出
   const previewAudio = window.createPreviewAudio(el.audio);
   function stopPreviewAudio() { previewAudio.stop(); }
-  function playPreviewAudio(audio) { previewAudio.play(audio); }
+  /**
+   * 预览音频队列：按顺序把这一局的曲目依次播完（BAN 掉的不在队列里）。
+   * 由状态里的 audioList 提供；没有 audioList 时退回单曲 audio。
+   */
+  let audioQueue = [];
+  let audioIndex = 0;
+  let lastAudioKey = '';
+  const audioKey = (list) => (list || []).map((x) => x?.url || '').filter(Boolean).join('|');
+  function playQueue(list) {
+    if (MUTE) { audioQueue = []; lastAudioKey = ''; previewAudio.stop(); return; }
+    audioQueue = Array.isArray(list) ? list.filter((x) => x && x.url) : [];
+    lastAudioKey = audioKey(audioQueue);
+    audioIndex = 0;
+    if (!audioQueue.length) { previewAudio.stop(); return; }
+    previewAudio.play(audioQueue[0]);
+  }
+  function syncQueue(list) {
+    if (MUTE) { audioQueue = []; lastAudioKey = ''; previewAudio.stop(); return; }
+    const next = Array.isArray(list) ? list.filter((x) => x && x.url) : [];
+    const nextKey = audioKey(next);
+    if (nextKey === lastAudioKey) return;
+    lastAudioKey = nextKey;
+    if (!next.length) { audioQueue = []; audioIndex = 0; previewAudio.stop(); return; }
+    const curUrl = audioQueue[audioIndex]?.url;
+    if (curUrl && el.audio && !el.audio.paused && !el.audio.ended) {
+      const pos = next.findIndex((x) => x.url === curUrl);
+      if (pos >= 0) {
+        audioQueue = next;
+        audioIndex = pos;
+        return;
+      }
+    }
+    audioQueue = next;
+    audioIndex = 0;
+    previewAudio.play(audioQueue[0]);
+  }
+  function advanceAudio() {
+    if (audioIndex + 1 < audioQueue.length) {
+      audioIndex += 1;
+      previewAudio.play(audioQueue[audioIndex]);
+    }
+  }
+  if (el.audio && !el.audio.dataset.queueHooked) {
+    el.audio.dataset.queueHooked = '1';
+    el.audio.addEventListener('ended', advanceAudio);
+    el.audio.addEventListener('error', advanceAudio);
+  }
 
   if (Q.get('static') === '1' && el.video) {
     el.video.hidden = true;
@@ -107,7 +154,7 @@
     const picks = Array.isArray(data[side]) ? data[side] : [];
     for (let i = 0; i < count; i++) {
       const pick = picks[i];
-      const card = div(`card${pick ? '' : ' empty'}`);
+      const card = div(`card${pick ? '' : ' empty'}${pick && pick.banned ? ' banned' : ''}`);
       card.style.setProperty('--i', String(i));
       if (pick) {
         card.append(coverNode(pick, 'cover'));
@@ -214,8 +261,9 @@
 
     // 音频只在「展开动画」时开始：待展示 / 普通状态更新不打断，
     // 重新播动画会从头播放当前默认曲目（双人默认 P1）。
-    if (!revealed || state.options?.audio === false) stopPreviewAudio();
-    else if (animate) playPreviewAudio(state.audio);
+    if (!revealed || state.options?.audio === false) { audioQueue = []; lastAudioKey = ''; stopPreviewAudio(); }
+    else if (animate) playQueue(state.audioList || (state.audio ? [state.audio] : []));
+    else syncQueue(state.audioList || (state.audio ? [state.audio] : []));
   }
 
   function emptyState() {

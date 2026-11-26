@@ -12,15 +12,22 @@ media/*
 # runtime data (created on first run)
 data/entities.json
 data/entities.json.bak
+data/firststand.json
 data/lottery.json
 data/match.json
 data/music.json
+data/offline.json
+data/song-libraries.json
 chunithm_songs.json
 data/covers/
 data/scoreboard.json
 data/media-index.json
 data/*.tmp
 data/*.bak
+data/*.bak*
+
+# single-file remote exe build output (exceeds GitHub 100MB file limit)
+dist/
 
 # local config with secrets
 config/config.json

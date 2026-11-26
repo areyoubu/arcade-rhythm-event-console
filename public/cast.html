@@ -631,7 +631,11 @@
     el.msRightName.textContent = right.name || 'P2';
     el.msLeftScore.textContent = String(d.displayLeft ?? 0);
     el.msRightScore.textContent = String(d.displayRight ?? 0);
-    el.msMatchName.textContent = `${m.name || '比赛'} · ${d.modeLabel || '总分制'}${d.scoreLabel ? ` · ${d.scoreLabel}` : ''}`;
+    // 赛程来源切到 线下赛时，这里显示线下赛的当前场次
+    const sched = (window.arcadeWS?.state || {}).schedule;
+    el.msMatchName.textContent = (sched && sched.source === 'offline' && sched.label)
+      ? sched.label
+      : `${m.name || '比赛'} · ${d.modeLabel || '总分制'}${d.scoreLabel ? ` · ${d.scoreLabel}` : ''}`;
 
     if (song && (song.title || song.hasSong)) {
       el.msSong.textContent = song.title || '未命名曲目';
@@ -829,6 +833,8 @@
     if (v && typeof v === 'object') applyConfig(v);
   });
   arcadeWS.watch('match.state', (v) => { if (!DEMO) applyMatch(v); });
+  // 赛程来源切换（比赛计分 ↔ 线下赛）时刷新比赛条标题
+  arcadeWS.watch('schedule', () => { if (!DEMO && matchState) { lastMatchKey = ''; applyMatch(matchState); } });
 
   arcadeWS.on('cue:set', (m) => {
     if (DEMO) return;

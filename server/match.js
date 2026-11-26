@@ -18,10 +18,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { ROOT } from './config.js';
-import { set } from './state.js';
+import { ROOT, getConfig } from './config.js';
+import { set, getState } from './state.js';
 import * as overlay from './overlay.js';
 import * as music from './music.js';
+import * as songLibraries from './song-libraries.js';
 import * as hub from './ws-hub.js';
 import * as log from './logger.js';
 
@@ -123,6 +124,26 @@ function blankMatch({ name = '', mode = 'total' } = {}) {
 export function nextRoundNo() {
   const n = Math.floor(Number(st.roundSeq));
   return Number.isFinite(n) && n >= 1 ? n : st.history.length + 1;
+}
+
+/**
+ * 「比赛名称模式 = follow」时用赛程名代替本局名称。
+ *
+ * 只有赛程来源确实是线下赛（schedule.source === 'offline'）才生效 ——
+ * 否则两边互相跟随会打架（比赛计分的 schedule 本来就是这个模块写的）。
+ * @returns {string|null} null 表示按手动输入的名称
+ */
+export function scheduleName() {
+  // 唯一的开关：设置里的「线下赛模式（总开关）」
+  if (getConfig().offline?.enabled !== true) return null;
+  /*
+   * 直接读线下赛模块的状态：`state.schedule` 只在那个模块广播时才重写，
+   * 刚切到「跟随赛程」但线下赛还没动过时它是旧的（source=match），
+   * 那样跟随会一直取不到名字。这里以 offline.state.linkage 为准，兜底再读 schedule。
+   */
+  const off = getState().offline?.state;
+  const label = String(off?.linkage?.label || getState().schedule?.label || '').trim();
+  return label || null;
 }
 
 function defaultName() {
@@ -435,39 +456,155 @@ function displayColors(m) {
   return colors();
 }
 
+/** 线下赛模式的双方「选手」：只给队伍名与队徽（比赛计分只显示队伍） */
+function offlinePlayers() {
+  const off = getState().offline?.state?.current;
+  /*
+   * 队伍赛没有「选手头像」，把队徽同时放进头像位：
+   * 否则大号头像位是空的、只剩旁边一个小队徽，看着像没加载出来。
+   * 只影响线下赛模式，原来的选手头像逻辑完全不动。
+   */
+  const mk = (team) => ({
+    entityId: null,
+    name: team?.name || '',
+    image: team?.image || '',
+    teamName: '',
+    teamImage: '',            // 队徽只放头像位，小队徽位留空避免重复显示
+    role: '',
+    side: '',
+  });
+  return { left: mk(off?.teamA), right: mk(off?.teamB) };
+}
+
+/**
+ * 线下赛模式的「曲目行」：**只出当前这一局**（displaySeries）的一行。
+ * 比赛计分 / 总比分画面都只显示这一局，不要把四个小局全铺出来。
+ */
+function offlineRows() {
+  const off = getState().offline?.state?.current;
+  if (!off) return null;
+  const isRelay = off.kind === 'relay';
+  const ser = isRelay ? null : (off.displaySeries || (off.series || [])[0]);
+  if (!isRelay && !ser) return null;
+  const songs = isRelay ? (off.songs || []) : (ser.songs || []);
+  const twoTeamRelay = isRelay && (off.teamIds?.length || 0) <= 2;
+
+  // 一个小局里有 2~4 首 → **每首单独一行**，不要把曲名拼在一起
+  return songs.map((song, i) => {
+    // 老数据里没存曲绘/难度色 → 现查曲库补上，不用重新录一遍曲目
+    let d = null;
+    if (song.musicId && (!song.cover || !song.difficultyColor)) {
+      try { d = music.describe(song.musicId, song.difficulty); } catch { d = null; }
+    }
+    const pick = (k, fb) => (song[k] !== undefined && song[k] !== '' ? song[k] : (d?.[k] ?? fb));
+    const a = isRelay ? (twoTeamRelay ? off.scores?.[0]?.[i] : null) : ser.scores?.a?.[i];
+    const b = isRelay ? (twoTeamRelay ? off.scores?.[1]?.[i] : null) : ser.scores?.b?.[i];
+    const both = Number.isFinite(a) && Number.isFinite(b);
+    return {
+      index: i,
+      filled: true,
+      both,
+      // 和普通比赛计分里的曲目行完全一样：曲名 / 曲师 / 曲绘 / 难度 / 等级
+      musicId: song.musicId || 1,
+      title: song.musicId ? song.name : '待录入曲目',
+      artist: song.artist || '',
+      cover: pick('cover', ''),
+      genre: pick('genre', ''),
+      genreLabel: pick('genreLabel', ''),
+      cn: song.cn ?? d?.cn ?? null,
+      difficulty: song.difficulty || '',
+      difficultyName: pick('difficultyName', ''),
+      difficultyColor: pick('difficultyColor', ''),
+      level: song.level ?? d?.level ?? null,
+      levelText: pick('levelText', ''),
+      scoreLeft: Number.isFinite(a) ? a : null,
+      scoreRight: Number.isFinite(b) ? b : null,
+      winner: both ? (a > b ? 'left' : (a < b ? 'right' : 'draw')) : null,
+    };
+  });
+}
+
 export function currentView(m = ensure()) {
   const d = derive(m);
+  const followed = scheduleName();
   return {
     id: m.id,
-    name: m.name,
+    name: followed || m.name,
+    /** 手动填的名称（跟随赛程时界面上显示为只读，仍然保留原值） */
+    manualName: m.name,
+    nameFollowed: !!followed,
     upcoming: m.upcoming || '',
     mode: m.mode,
-    status: m.status,
+    status: (getConfig().offline?.enabled === true && getState().offline?.state?.current)
+      ? (getState().offline.state.current.done ? 'finished' : 'live')
+      : m.status,
     createdAt: m.createdAt,
     finishedAt: m.finishedAt,
     currentIndex: d.currentIndex,
-    songs: d.rows,
-    visibleSongs: d.filledRows,
+    // 线下赛模式且本局没有曲目时，用赛程的 4 个小局当「曲目行」，总比分画面也能显示
+    songs: (getConfig().offline?.enabled === true) ? (offlineRows() || d.rows) : d.rows,
+    // 线下赛模式下按「这一局的曲目行」重算可显示曲目
+    visibleSongs: (getConfig().offline?.enabled === true && Array.isArray(offlineRows()))
+      ? offlineRows()
+      : d.filledRows,
     bans: banViews(m.bans),
-    players: displayPlayers(m),
+    players: (getConfig().offline?.enabled === true && getState().offline?.state?.current)
+      ? offlinePlayers()
+      : displayPlayers(m),
     colors: displayColors(m),
-    derived: {
-      filledCount: d.filledCount,
-      completeRows: d.completeRows,
-      leftWins: d.leftWins,
-      rightWins: d.rightWins,
-      draws: d.draws,
-      totalLeft: d.totalLeft,
-      totalRight: d.totalRight,
-      displayLeft: d.displayLeft,
-      displayRight: d.displayRight,
-      leader: d.leader,
-      winner: d.winner,
-      modeLabel: d.modeLabel,
-      scoreLabel: d.scoreLabel,
-      scoreKind: d.scoreKind,
-      hasData: d.hasData,
-    },
+    derived: (() => {
+      if (getConfig().offline?.enabled === true) {
+        const rows = offlineRows();
+        if (rows) {
+          const off = getState().offline?.state?.current;
+          const isRelay = off?.kind === 'relay';
+          const twoTeamRelay = isRelay && (off.teamIds?.length || 0) <= 2;
+          const relaySum = (idx) => (off.scores?.[idx] || []).reduce((acc, x) => acc + (Number.isFinite(Number(x)) && x !== null && x !== '' ? Number(x) : 0), 0);
+          const left = isRelay ? (twoTeamRelay ? relaySum(0) : 0) : (off?.aPoints || 0);
+          const right = isRelay ? (twoTeamRelay ? relaySum(1) : 0) : (off?.bPoints || 0);
+          const leader = left > right ? 'left' : (right > left ? 'right' : null);
+          const winner = off?.done
+            ? (off.winner === 'a' ? 'left' : (off.winner === 'b' ? 'right' : (off.tie ? 'draw' : null)))
+            : null;
+          return {
+            ...d,
+            totalLeft: left, totalRight: right,
+            displayLeft: left, displayRight: right,
+            leader,
+            winner,
+            filledCount: rows.length,
+            completeRows: rows.filter((x) => x.both).length,
+            hasData: rows.length > 0,
+            modeLabel: isRelay ? '接力赛' : '线下赛',
+            scoreLabel: isRelay ? '总分' : '总积分',
+            scoreKind: isRelay ? 'total' : 'points',
+          };
+        }
+      }
+      return {
+        filledCount: d.filledCount,
+        completeRows: d.completeRows,
+        leftWins: d.leftWins,
+        rightWins: d.rightWins,
+        draws: d.draws,
+        totalLeft: d.totalLeft,
+        totalRight: d.totalRight,
+        displayLeft: d.displayLeft,
+        displayRight: d.displayRight,
+        leader: d.leader,
+        winner: (() => {
+      if (getConfig().offline?.enabled === true) {
+        const off = getState().offline?.state?.current;
+        if (off) return off.done ? (off.winner === 'a' ? 'left' : (off.winner === 'b' ? 'right' : (off.tie ? 'draw' : null))) : null;
+      }
+      return d.winner;
+    })(),
+        modeLabel: d.modeLabel,
+        scoreLabel: d.scoreLabel,
+        scoreKind: d.scoreKind,
+        hasData: d.hasData,
+      };
+    })(),
     winner: d.winner,
     picks: picksView(),
     upcomingPicks: picksView(st.upcomingPicks),
@@ -505,8 +642,11 @@ export function summary() {
     completeRows: d.completeRows,
     hasData: d.hasData,
     colors: displayColors(m),
-    players: displayPlayers(m),
-    label: m.name,
+    players: (getConfig().offline?.enabled === true && getState().offline?.state?.current)
+      ? offlinePlayers()
+      : displayPlayers(m),
+    // 比分条显示的标题：跟随赛程时用赛程名，否则用本局手动名称
+    label: scheduleName() || m.name,
   };
 }
 
@@ -541,12 +681,23 @@ export function broadcast() {
   s.current.revision = st.revision;
   set('match.state', s);
   // 解说摄像头叠加只需要赛程名称；单独放一个最小快照，渲染端也能安全接收
-  set('match.ticker', {
-    current: st.current?.name || '',
-    upcoming: st.current?.upcoming || '',
-    status: st.current?.status || 'live',
-    updatedAt: now(),
-  });
+  // 赛程来源切到「线下赛」时，ticker 由 offline 模块维护，这里不要覆盖
+  if (getConfig().offline?.enabled !== true) {
+    const effective = scheduleName() || st.current?.name || '';
+    set('match.ticker', {
+      current: effective,
+      upcoming: st.current?.upcoming || '',
+      status: st.current?.status || 'live',
+      updatedAt: now(),
+    });
+    set('schedule', {
+      source: 'match',
+      label: effective,
+      current: st.current?.name || '',
+      upcoming: st.current?.upcoming || '',
+      at: now(),
+    });
+  }
   const payload = { t: 'match:state', match: rendererState(s) };
   hub.toRenderers(payload, 'match');
   // 选曲二维码大屏是另一路浏览器源，单独注册 target，避免两个源的连接状态互相覆盖
@@ -975,8 +1126,8 @@ export function clearRow(index, actor = 'operator') {
   return { ok: true, state: snapshot() };
 }
 
-/** 随机选曲：默认填第一个空行；也可以指定替换某一行 */
-export function randomPick({ index = null, difficulty = null, genre = '', minLevel = null, maxLevel = null, cnOnly = false, includeWe = false } = {}, actor = 'operator') {
+/** 随机选曲：默认填第一个空行；也可以指定替换某一行；支持 libraryId 与多选难度 */
+export function randomPick({ index = null, difficulty = null, difficulties = null, genre = '', minLevel = null, maxLevel = null, cnOnly = false, includeWe = false, libraryId = '' } = {}, actor = 'operator') {
   const no = locked();
   if (no) return no;
   let row = null;
@@ -991,27 +1142,64 @@ export function randomPick({ index = null, difficulty = null, genre = '', minLev
   if (!row) return { ok: false, nack: { code: 'no_row', msg: '没有可用的曲目行' } };
 
   const used = st.current.songs.filter((s) => s !== row && s.musicId).map((s) => s.musicId);
-  const pick = music.random({
-    difficulty: difficulty || undefined,
-    genre,
-    minLevel,
-    maxLevel,
-    cnOnly,
-    includeWe,
-    bannedIds: st.current.bans,
-    excludeIds: used,
-  });
-  if (!pick) return { ok: false, nack: { code: 'empty_pool', msg: '当前过滤条件下没有可选的曲目（可能都被 ban 了）' } };
+  const libId = String(libraryId || '').trim();
+  let pick = null;
+  let libInfo = null;
+  let desc = null;
+
+  if (libId) {
+    const lr = songLibraries.pickRandom(libId, {
+      difficulty: difficulty || undefined,
+      difficulties: difficulties ?? undefined,
+      genre,
+      minLevel,
+      maxLevel,
+      cnOnly,
+      includeWe,
+      bannedIds: st.current.bans,
+      excludeIds: used,
+    });
+    if (!lr.ok) return lr;
+    pick = lr.pick;
+    libInfo = lr.library;
+    const prevSource = music.meta()?.levelSource || 'jp';
+    try {
+      if (libInfo.source !== prevSource) music.setLevelSource(libInfo.source, 'system');
+      desc = music.describe(pick.song.id, pick.difficulty);
+    } finally {
+      if (libInfo.source !== prevSource) music.setLevelSource(prevSource, 'system');
+    }
+  } else {
+    pick = music.random({
+      difficulty: difficulty || undefined,
+      difficulties: difficulties ?? undefined,
+      genre,
+      minLevel,
+      maxLevel,
+      cnOnly,
+      includeWe,
+      bannedIds: st.current.bans,
+      excludeIds: used,
+    });
+    if (!pick) return { ok: false, nack: { code: 'empty_pool', msg: '当前过滤条件下没有可选的曲目（可能都被 ban 了）' } };
+    desc = music.describe(pick.song.id, pick.difficulty);
+  }
 
   // 从曲库统一取展示字段（含封面）；不要在这里手写对象，避免漏字段
-  const desc = music.describe(pick.song.id, pick.difficulty);
   if (!desc) return { ok: false, nack: { code: 'unknown_music', msg: '曲目不存在，或这个难度没有谱面' } };
   dropSelectionAt(row.index);
   applySong(row, desc);
   st.current.currentIndex = row.index;
-  log.audit('match', 'random', { index: row.index, music: pick.song.name, difficulty: pick.difficulty, level: pick.level, actor });
+  log.audit('match', 'random', {
+    index: row.index,
+    music: pick.song.name,
+    difficulty: pick.difficulty,
+    level: pick.level,
+    libraryId: libInfo?.id || undefined,
+    actor,
+  });
   changed();
-  return { ok: true, state: snapshot(), pick };
+  return { ok: true, state: snapshot(), pick, library: libInfo };
 }
 
 // ─────────────────────────────────────────────────────────────

@@ -69,7 +69,7 @@ test('★★ 曲目行显示封面；没有封面时隐藏占位', async () => {
   assert.equal(img.classList.contains('hidden'), true, '无封面时应隐藏');
 });
 
-test('★★ 过长曲名先缩小字号，超出时启用滚动', async () => {
+test('★★ 过长曲名限制可视宽度并滚动完整名称', async () => {
   const { w, handlers } = makeWindow();
   const longTitle = `这是一个${'非常'.repeat(20)}长的曲目名称用来测试滚动`;
   handlers.get('match:state')({ match: stateWith({ title: longTitle }) });
@@ -77,7 +77,9 @@ test('★★ 过长曲名先缩小字号，超出时启用滚动', async () => {
 
   const title = w.document.querySelector('.song-title');
   const wrap = title.parentElement;
-  assert.equal(title.textContent, longTitle);
+  // 曲名超过 24 个字会截断（完整名字放 title 属性），避免把两边分数挤歪
+  assert.equal(title.textContent, longTitle, '名称完整保留，靠滚动显示');
+  assert.equal(title.getAttribute('title'), longTitle, '完整曲名保留在 title 属性里');
   assert.ok(title.classList.contains('very-long'), '超长标题应使用更小字号');
 
   Object.defineProperty(title, 'scrollWidth', { configurable: true, value: 600 });

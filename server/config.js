@@ -52,9 +52,19 @@ const CONFIG_DIR = path.join(ROOT, 'config');
  * 端到端自检靠它跑在隔离配置上：绝不能让自检读到现场的
  * obs.host / vmix.host 然后对着真实设备发指令。
  */
-const CONFIG_FILE = process.env.LP_CONFIG
-  ? path.resolve(process.env.LP_CONFIG)
-  : path.join(CONFIG_DIR, 'config.json');
+/**
+ * 配置文件路径**在调用时**才解析（不要做成模块级常量）。
+ *
+ * 踩过的坑：模块级常量会在 import 那一刻就把路径定死，于是
+ * `LP_CONFIG=... node xxx` 之外的场景（例如测试里先 import 再设环境变量）
+ * 会悄悄读到现场的 config/config.json —— 现场把「赛程来源」切成线下赛之后，
+ * 单测就会拿到与预期相反的配置而莫名其妙地挂掉。
+ */
+export function configFile() {
+  return process.env.LP_CONFIG
+    ? path.resolve(process.env.LP_CONFIG)
+    : path.join(CONFIG_DIR, 'config.json');
+}
 
 /** 单例变更事件总线：'change' (patch, changedPaths) */
 export const configEvents = new EventEmitter();
@@ -90,7 +100,7 @@ export function getConfig() {
 
 export function getConfigErrors() { return lastErrors; }
 export function getConfigMeta() {
-  return { file: CONFIG_FILE, loadedAt: lastLoadedAt, errors: lastErrors };
+  return { file: configFile(), loadedAt: lastLoadedAt, errors: lastErrors };
 }
 
 /**
@@ -105,9 +115,9 @@ export function loadConfig() {
    * 首次运行：没有 config.json 时，用同目录的 config.example.json 作为初始值
    * （开源仓库只带 example，里面是默认管理员密码散列 / 回环地址，不含任何现场数据）。
    */
-  const EXAMPLE_FILE = path.join(path.dirname(CONFIG_FILE), 'config.example.json');
-  const sourceFile = fs.existsSync(CONFIG_FILE)
-    ? CONFIG_FILE
+  const EXAMPLE_FILE = path.join(path.dirname(configFile()), 'config.example.json');
+  const sourceFile = fs.existsSync(configFile())
+    ? configFile()
     : (fs.existsSync(EXAMPLE_FILE) ? EXAMPLE_FILE : null);
 
   let disk = {};
@@ -149,17 +159,17 @@ export function loadConfig() {
   lastErrors = errors;
   lastLoadedAt = Date.now();
 
-  if (!fs.existsSync(CONFIG_FILE) || parseError) persist(current);
+  if (!fs.existsSync(configFile()) || parseError) persist(current);
   return current;
 }
 
 function persist(cfg) {
   ensureDirs();
   // LP_CONFIG 可能指向项目外的临时目录，确保其父目录存在
-  fs.mkdirSync(path.dirname(CONFIG_FILE), { recursive: true });
-  const tmp = `${CONFIG_FILE}.tmp`;
+  fs.mkdirSync(path.dirname(configFile()), { recursive: true });
+  const tmp = `${configFile()}.tmp`;
   fs.writeFileSync(tmp, `${JSON.stringify(cfg, null, 2)}\n`, 'utf8');
-  fs.renameSync(tmp, CONFIG_FILE);
+  fs.renameSync(tmp, configFile());
 }
 
 /**
@@ -302,4 +312,4 @@ export function getSchemaForUI() {
   };
 }
 
-export { CONFIG_GROUPS, CONFIG_TIERS, FIELD_SCHEMA, SENSITIVE_PATHS, RESTART_PATHS, CONFIG_FILE, DEFAULT_CONFIG };
+export { CONFIG_GROUPS, CONFIG_TIERS, FIELD_SCHEMA, SENSITIVE_PATHS, RESTART_PATHS, DEFAULT_CONFIG };

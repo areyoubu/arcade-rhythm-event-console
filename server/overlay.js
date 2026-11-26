@@ -194,6 +194,14 @@ export function show(opts = {}) {
    */
   if (switching && isDualTemplate(tpl)) fillFromLineup(tpl, values);
 
+  // 致谢模板若未显式传赛事名，自动带入当前配置的赛事名，避免顶栏空着
+  if (tpl.category === 'credits' && opts.values?.eventName === undefined && !String(values.eventName || '').trim()) {
+    const cfg = getConfig();
+    const st = getState();
+    const ev = cfg.standby?.eventName || st.offline?.state?.meta?.eventName || cfg.cast?.camEventTitle || '';
+    if (ev) values.eventName = String(ev).slice(0, 48);
+  }
+
   /**
    * 双人模板「点一个人填一侧」的场景要允许另一侧暂时为空 ——
    * 否则第一次点 A 位时，B 位的必填校验会直接把请求打回，

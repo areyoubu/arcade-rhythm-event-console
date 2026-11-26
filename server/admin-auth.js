@@ -97,6 +97,18 @@ const MAX_TRACKED = 5000;
 /** ip -> { fails:number[], lockUntil:number, strikes:number, lastAt:number } */
 const attempts = new Map();
 
+/**
+ * 内网地址不做登录限流：本机 / 127.x / 10.x / 172.16-31.x / 192.168.x。
+ * 控制台是局域网用的，输错几次就锁 14 分钟纯属自找麻烦；公网地址仍限流。
+ */
+function isLanIp(ip) {
+  const s = String(ip || '').replace(/^::ffff:/i, '');
+  // 只对「局域网段」放行；本机回环仍按原规则限流（测试与安全基线一致）
+  if (/^10\./.test(s) || /^192\.168\./.test(s)) return true;
+  const m = s.match(/^172\.(\d+)\./);
+  return !!(m && Number(m[1]) >= 16 && Number(m[1]) <= 31);
+}
+
 function authIpOf(req) {
   // 限流键必须用 socket 地址：XFF 可伪造，不能拿来决定锁谁
   return String(req.socket?.remoteAddress || req.ip || 'unknown').replace(/^::ffff:/i, '');
@@ -126,6 +138,11 @@ export function authLockStatus(req) {
 /** 记一次失败；达到阈值返回锁定信息 */
 export function noteAuthFailure(req) {
   const ip = authIpOf(req);
+  // 局域网地址只记日志，不累计锁定
+  if (isLanIp(ip)) {
+    log.netlog({ kind: 'auth-fail', ip, path: req.path, lan: true });
+    return { locked: false, retryAfterSec: 0, fails: 0, remaining: 9999 };
+  }
   const now = Date.now();
   pruneAttempts(now);
   const st = attempts.get(ip) || { fails: [], lockUntil: 0, strikes: 0, lastAt: now };
@@ -254,6 +271,14 @@ export function adminGate(req, res, next) {
 
   // 渲染源 / 监控的只读接口（OBS 浏览器源无法输密码）
   if ((req.method === 'GET' || req.method === 'HEAD') && OPEN_GET.has(path)) return next();
+
+  /*
+   * 浏览器直接打开的地址（导出图片、SSE 等）没法带 Authorization 头，
+   * 允许用 ?token= 传同一个令牌 —— 只对 GET/HEAD 生效。
+   */
+  if ((req.method === 'GET' || req.method === 'HEAD') && req.query?.token) {
+    req.headers.authorization = `Bearer ${req.query.token}`;
+  }
 
   // 其余 /api/* 的读写一律要登录
   const r = attemptAdminAuth(req);

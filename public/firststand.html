@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First Stand · 直邀赛 · 街机音游赛事控制软件</title>
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  .fs-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 460px); gap: 12px; align-items: start; }
+  @media (max-width: 1280px) { .fs-grid { grid-template-columns: minmax(0, 1fr); } }
+
+  .fs-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .fs-row .spacer { flex: 1; }
+
+  .roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; }
+  .roster .who {
+    display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px;
+  }
+  .roster .who .nm { font-weight: 700; font-size: 12.5px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .roster .who .seed { font-family: var(--mono); font-size: 11px; color: var(--text-mute); }
+  .roster .who .del { background: transparent; border: 0; color: var(--text-mute); cursor: pointer; font-size: 13px; padding: 0 3px; }
+  .roster .who .del:hover { color: var(--danger); }
+
+  table.q { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.q th, table.q td { padding: 5px 7px; border-bottom: 1px solid var(--border); text-align: left; }
+  table.q th { font-size: 11px; color: var(--text-mute); font-weight: 700; letter-spacing: .04em; }
+  table.q td input { width: 100%; min-width: 96px; padding: 7px 10px; min-height: 34px; font-size: 15px; text-align: center; }
+  table.q tr.out td { opacity: .45; }
+  table.q .tot { font-family: var(--mono); font-weight: 700; text-align: right; }
+
+  .match {
+    border: 1px solid var(--border); border-radius: 4px; background: var(--surface-2);
+    padding: 9px 11px; margin-bottom: 8px;
+  }
+  .match.done { border-color: #2d5c41; }
+  .match.mirror { border-color: #4a3a6b; }
+  .match .hdr { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+  .match .hdr .a, .match .hdr .b { font-weight: 700; font-size: 13.5px; }
+  .match .hdr .a.win, .match .hdr .b.win { color: var(--warn); }
+  .match .hdr .vs { font-family: var(--mono); font-size: 10.5px; color: var(--text-mute); letter-spacing: 1px; }
+  .match .hdr .spacer { flex: 1; }
+
+  .songline { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; font-size: 12px; max-width: 520px; }
+  .songline .lv {
+    font-family: var(--mono); font-size: 11px; font-weight: 700; padding: 1px 6px;
+    border: 1px solid var(--border-strong); border-radius: 3px; color: var(--text-dim);
+  }
+  .songline .nm { flex: 1; min-width: 0; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .songline .tag { font-size: 10.5px; color: var(--text-mute); }
+
+  .scoreline { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; }
+  .scoreline label { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-mute); }
+  .scoreline input {
+    width: 100%; padding: 7px 10px; min-height: 34px;
+    font-family: var(--mono); font-size: 15px; text-align: center;
+  }
+
+  .hplist { display: flex; flex-direction: column; gap: 5px; }
+  .hprow { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+  .hprow .rk { font-family: var(--mono); width: 22px; color: var(--text-mute); font-weight: 700; }
+  .hprow .nm { width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .hprow .bar { flex: 1; height: 8px; background: var(--surface-3); border-radius: 2px; overflow: hidden; }
+  .hprow .bar i { display: block; height: 100%; background: #4a9eff; transition: width .4s ease; }
+  .hprow.warn .bar i { background: #c2a03c; }
+  .hprow.danger .bar i { background: #c04c4c; }
+  .hprow .v { font-family: var(--mono); width: 46px; text-align: right; font-weight: 700; }
+  .hprow.out { opacity: .42; }
+  .hprow.out .v { color: var(--text-mute); }
+
+  .champ {
+    padding: 10px 12px; border-radius: 4px; margin-bottom: 10px;
+    background: rgba(194, 160, 60, .12); border: 1px solid #6d571f; color: #dcc07a; font-weight: 700;
+  }
+
+  .preview-frame { width: 100%; aspect-ratio: 16 / 9; border: 0; display: block; background: #eef6fb; border-radius: var(--radius); }
+  .out-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .out-url {
+    flex: 1; min-width: 200px; font-family: var(--mono); font-size: 11.5px; color: var(--text-mute);
+    background: #17181b; border: 1px solid var(--border); border-radius: 3px; padding: 5px 8px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .pv { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 11.5px; color: var(--text-mute); }
+</style>
+  <link rel="preload" href="/fonts/zihui-wenyihei.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/shared/font.css">
+</head>
+<body>
+<script src="/shared/format.js"></script>
+<script src="/shared/ui.js"></script>
+<script src="/shared/ws.js"></script>
+<script>
+'use strict';
+(function () {
+  const { el, clear, api, ok, err, warn, cmdError, mount, modal, confirm, withBusy } = ui;
+  const fmt = window.fmt;
+
+  const page = mount({
+    current: '/firststand',
+    title: 'First Stand · 线下直邀赛',
+    subtitle: '海选 n 进 8 · 80 血 · 按分差扣血 · 血量归零淘汰 · 画面自动按血量排名',
+  });
+
+  const S = {
+    state: null,
+    entities: [],
+    mirrorPool: [],
+  };
+
+  // ══════════════════════════════════════════════════════
+  // 工具
+  // ══════════════════════════════════════════════════════
+  const card = (title, ...children) => el('section', { class: 'card mb12' },
+    el('header', null, el('span', { text: title })),
+    el('div', { class: 'body' }, ...children));
+  const field = (label, input, help) => el('div', { class: 'field' },
+    el('label', { text: label }), input, help ? el('div', { class: 'help', text: help }) : null);
+
+  async function act(path, body = {}, label = '') {
+    try {
+      const r = await api(`/api/firststand/${path}`, { method: 'POST', body });
+      if (r.state) applyState(r.state);
+      return r;
+    } catch (e) {
+      cmdError(e, label);
+      return null;
+    }
+  }
+
+  // ══════════════════════════════════════════════════════
+  // 布局
+  // ══════════════════════════════════════════════════════
+  const setupCard = el('section', { class: 'card mb12' });
+  const rosterCard = el('section', { class: 'card mb12' });
+  const phaseCard = el('section', { class: 'card mb12' });
+  const hpCard = el('section', { class: 'card mb12' });
+  const previewCard = el('section', { class: 'card' });
+
+  const preview = el('iframe', {
+    class: 'preview-frame', src: '/render/firststand?preview=1&fit=1',
+    title: '血量榜预览', loading: 'lazy',
+  });
+  const outputUrl = `${location.origin}/render/firststand`;
+
+  previewCard.append(
+    el('header', null,
+      el('span', { text: '输出画面' }),
+      el('span', { class: 'spacer' }),
+      el('button', {
+        class: 'btn ghost sm', text: '静态背景版',
+        onclick: () => window.open('/render/firststand?static=1&window=1', 'fsStatic', 'width=1280,height=720'),
+      }),
+      el('button', {
+        class: 'btn ghost sm', text: '打开输出窗口',
+        onclick: () => window.open('/render/firststand?window=1', 'fsOut', 'width=1280,height=720'),
+      }),
+    ),
+    el('div', { class: 'body' },
+      preview,
+      el('div', { class: 'out-row mt12' },
+        el('span', { class: 'small bold nowrap', text: '地址' }),
+        el('code', { class: 'out-url', text: outputUrl }),
+        el('button', {
+          class: 'btn sm', text: '复制',
+          onclick: async () => {
+            try { await navigator.clipboard.writeText(outputUrl); ok('已复制'); }
+            catch { warn('非安全上下文，复制失败；请手动选中复制'); }
+          },
+        }),
+      ),
+    ),
+  );
+
+  page.append(el('div', { class: 'fs-grid' },
+    el('div', null, setupCard, rosterCard, phaseCard),
+    el('div', null, hpCard, previewCard),
+  ));
+
+  // ══════════════════════════════════════════════════════
+  // 1. 赛事设置
+  // ══════════════════════════════════════════════════════
+  function renderSetup() {
+    const st = S.state || {};
+    const meta = st.meta || {};
+    const locked = (st.roundNo || 0) > 0;
+
+    const nameIn = el('input', { type: 'text', maxLength: 60, value: meta.eventName || '' });
+    const hpIn = el('input', { type: 'number', min: 10, max: 999, step: 5, value: meta.startHp ?? 80 });
+    const topIn = el('input', { type: 'number', min: 2, max: 32, step: 1, value: meta.topN ?? 8 });
+
+    const saveBtn = el('button', { class: 'btn primary', text: '保存设置' });
+    saveBtn.onclick = () => withBusy(saveBtn, async () => {
+      const r = await act('meta', {
+        eventName: nameIn.value,
+        startHp: Number(hpIn.value),
+        topN: Number(topIn.value),
+      }, '保存设置');
+      if (r) ok('设置已保存');
+    });
+
+    const resetBtn = el('button', { class: 'btn danger', text: '重置赛事' });
+    resetBtn.onclick = async () => {
+      const yes = await confirm({
+        title: '重置赛事',
+        message: '清空所有轮次与血量，选手名单保留但血量回到初始值、对手记录清空。',
+        danger: true, confirmText: '重置',
+      });
+      if (!yes) return;
+      const r = await act('reset', { keepPlayers: true }, '重置');
+      if (r) ok('赛事已重置');
+    };
+
+    clear(setupCard);
+    setupCard.append(
+      el('header', null,
+        el('span', { text: '赛事设置' }),
+        el('span', { class: 'spacer' }),
+        el('span', { class: 'pv', text: locked ? '进行中：设置已锁定' : '赛前可改' }),
+      ),
+      el('div', { class: 'body' },
+        el('div', { class: 'cols two' },
+          field('赛事名称', nameIn),
+          el('div', { class: 'fs-row' },
+            el('div', { style: { flex: '1' } }, field('初始血量', hpIn)),
+            el('div', { style: { flex: '1' } }, field('8 强人数', topIn)),
+          ),
+        ),
+        el('div', { class: 'fs-row' },
+          saveBtn, el('span', { class: 'spacer' }), resetBtn,
+        ),
+      ),
+    );
+    nameIn.disabled = false;
+    hpIn.disabled = locked;
+    topIn.disabled = locked;
+  }
+
+  // ══════════════════════════════════════════════════════
+  // 2. 参赛名单
+  // ══════════════════════════════════════════════════════
+  function renderRoster() {
+    const st = S.state || {};
+    const locked = (st.roundNo || 0) > 0;
+    const players = st.players || [];
+
+    clear(rosterCard);
+
+    const sel = el('select', null,
+      el('option', { value: '', text: players.length ? '从选手库选择…' : '选手库还是空的，先去「人物」页添加' }));
+    const taken = new Set(players.map((p) => p.entityId).filter(Boolean));
+    for (const e of S.entities) {
+      if (taken.has(e.id)) continue;
+      sel.append(el('option', { value: e.id, text: `${e.name}${e.team ? ` · ${e.team}` : ''}` }));
+    }
+    const addBtn = el('button', { class: 'btn', text: '加入名单' });
+    addBtn.onclick = () => withBusy(addBtn, async () => {
+      if (!sel.value) { warn('先选一位选手'); return; }
+      const r = await act('players', { entityId: sel.value }, '加入名单');
+      if (r) ok(`已加入：${r.player?.name || ''}`);
+    });
+    sel.onchange = () => { if (sel.value) addBtn.click(); };
+
+    const startBtn = el('button', { class: 'btn primary', text: `开始海选（${players.length} 人）` });
+    startBtn.disabled = players.length < (st.meta?.topN || 8);
+    startBtn.onclick = () => withBusy(startBtn, async () => {
+      const yes = await confirm({
+        title: '开始海选',
+        message: `将随机抽出两首固定定数的曲目（14.6 / 14.7），全员同一套。开始后名单锁定。`,
+        confirmText: '开始',
+      });
+      if (!yes) return;
+      const r = await act('qualifier/start', {}, '开始海选');
+      if (r) ok('海选已开始，请录入每人两首分数');
+    });
+
+    const list = el('div', { class: 'roster' });
+    for (const p of players) {
+      list.append(el('div', { class: 'who' },
+        el('span', { class: 'nm', text: p.name + (p.teamName ? ` · ${p.teamName}` : '') }),
+        p.seed ? el('span', { class: 'seed', text: `#${p.seed}` }) : null,
+        locked ? null : el('button', {
+          class: 'del', text: '✕', title: '移出名单',
+          onclick: async () => {
+            const r = await act('players/remove', { id: p.id }, '移出名单');
+            if (r) ok(`已移出：${p.name}`);
+          },
+        }),
+      ));
+    }
+    if (!players.length) list.append(el('div', { class: 'dim small', text: '还没有参赛选手' }));
+
+    rosterCard.append(
+      el('header', null,
+        el('span', { text: '参赛名单' }),
+        el('span', { class: 'spacer' }),
+        el('span', { class: 'pv', text: `${players.length} 人` }),
+      ),
+      el('div', { class: 'body' },
+        locked ? el('div', { class: 'note', text: '海选已开始，名单已锁定。要改名单请先「重置赛事」。' })
+          : el('div', { class: 'fs-row mb12' }, sel, addBtn),
+        list,
+        locked ? null : el('div', { class: 'fs-row mt12' },
+          el('span', { class: 'spacer' }), startBtn),
+      ),
+    );
+  }
+
+  // ══════════════════════════════════════════════════════
+  // 3. 海选 / 轮次
+  // ══════════════════════════════════════════════════════
+  function renderQualifier() {
+    const st = S.state;
+    const q = st.qualifier || {};
+    const players = st.players || [];
+
+    // 海选固定两个位置，定数写死（老存档没有 levels 时用默认值兜底）
+    const levels = (q.levels && q.levels.length) ? q.levels : [14.6, 14.7];
+    const songs = (q.songs && q.songs.length) ? q.songs : levels.map(() => null);
+
+    // 海选两首曲：逐格录入（定数固定，抽到哪首录哪首）
+    const songRow = el('div', { class: 'fs-row mb12' });
+    for (let i = 0; i < levels.length; i++) {
+      const want = levels[i];
+      const s = songs[i];
+      songRow.append(el('span', { class: 'small bold', text: `第 ${i + 1} 首（${want}）` }));
+      songRow.append(el('span', {
+        class: s?.musicId ? 'pill ok' : 'pill mute',
+        text: s?.musicId ? `${s.levelText} ${s.name}` : '未选曲',
+      }));
+      const pickBtn = el('button', {
+        class: 'btn ghost sm', text: s?.musicId ? '换曲' : '选曲',
+        onclick: () => pickSong([want, want], async ({ musicId, difficulty }) => {
+          const r = await act('qualifier/song', { index: i, musicId, difficulty }, '录入海选曲目');
+          if (r) ok('海选曲已录入');
+        }),
+      });
+      songRow.append(pickBtn, el('span', { class: 'sep', style: { width: '8px' } }));
+    }
+
+    clear(phaseCard);
+    const body = el('div', { class: 'body' });
+
+    const tbl = el('table', { class: 'q' });
+    tbl.append(el('thead', null, el('tr', null,
+      el('th', { text: '选手' }),
+      ...songs.map((s, i) => el('th', { text: `第 ${i + 1} 首 · ${s?.musicId ? `${s.levelText} ${s.name}` : `待选曲（${levels[i] ?? ''}）`}` })),
+      el('th', { text: '总分', style: { textAlign: 'right' } }),
+    )));
+    const tb = el('tbody');
+    for (const p of players) {
+      const tr = el('tr', null);
+      tr.append(el('td', { text: p.name + (p.teamName ? ` · ${p.teamName}` : '') }));
+      songs.forEach((s, i) => {
+        const inp = el('input', {
+          type: 'number', min: 0, max: 10100000, step: 1,
+          value: p.qualifierScores?.[i] ?? '',
+          placeholder: '0',
+        });
+        const commit = () => act('qualifier/score', {
+          playerId: p.id, index: i, value: inp.value === '' ? null : Number(inp.value),
+        }, '录入海选分数');
+        inp.onchange = commit;
+        tr.append(el('td', null, inp));
+      });
+      tr.append(el('td', { class: 'tot', text: Number.isFinite(p.qualifierTotal) ? String(p.qualifierTotal) : '—' }));
+      tb.append(tr);
+    }
+    tbl.append(tb);
+
+    const finishBtn = el('button', { class: 'btn primary', text: '结算海选 · 生成 8 强顺位' });
+    finishBtn.onclick = () => withBusy(finishBtn, async () => {
+      const yes = await confirm({
+        title: '结算海选',
+        message: '按两首总分排名取前 N 名进入 8 强，生成顺位并初始化血量。淘汰者血量归零并标灰。',
+        confirmText: '结算',
+      });
+      if (!yes) return;
+      const r = await act('qualifier/finish', {}, '结算海选');
+      if (r) ok(`已产生 ${r.advanced?.length || 0} 位 8 强选手`);
+    });
+
+    body.append(
+      el('div', { class: 'small bold mb8', text: '海选曲目（现场用「随机选曲大屏」抽，抽到哪首就录哪首；定数固定）' }),
+      songRow,
+      tbl,
+      el('div', { class: 'fs-row mt12' }, el('span', { class: 'spacer' }), finishBtn),
+    );
+
+    phaseCard.append(
+      el('header', null,
+        el('span', { text: '第一轮 · 海选 n 进 8' }),
+        el('span', { class: 'spacer' }),
+        el('span', { class: 'pv', text: '每人 2 首随机 14.6 / 14.7' }),
+      ),
+      body,
+    );
+  }
+
+  const DIFF_LABEL = { basic: 'BASIC', advanced: 'ADVANCED', expert: 'EXPERT', master: 'MASTER', ultima: 'ULTIMA' };
+
+  /** 选曲弹窗：只在指定定数范围内列出谱面 */
+  function pickSong(range, cb) {
+    const [lo, hi] = range || [0, 99];
+    const search = el('input', { type: 'search', placeholder: `搜索曲名 / 曲师（只显示 ${lo}–${hi} 的谱面）` });
+    const list = el('div', { class: 'player-pick-list' });
+    let m = null;
+
+    function renderList(items) {
+      clear(list);
+      if (!items.length) {
+        list.append(el('div', { class: 'dim small', style: { padding: '10px' }, text: '没有匹配的谱面' }));
+        return;
+      }
+      for (const s of items) {
+        const diffs = Object.entries(s.difficulties || {})
+          .filter(([, lv]) => Number(lv) >= lo && Number(lv) <= hi);
+        if (!diffs.length) continue;
+        const row = el('div', { class: 'list-row' },
+          el('span', { class: 'grow' },
+            el('span', { class: 'name truncate', text: `${s.name}${s.cover ? '' : ''}` }),
+            el('span', { class: 'sub truncate', text: s.artist || '' }),
+          ),
+          ...diffs.map(([k, lv]) => el('button', {
+            class: 'btn sm',
+            text: `${DIFF_LABEL[k] || k} ${lv}`,
+            onclick: () => { if (m) m.close(); cb({ musicId: s.id, difficulty: k }); },
+          })),
+        );
+        list.append(row);
+      }
+    }
+
+    let timer = null;
+    const doSearch = async () => {
+      try {
+        const q = new URLSearchParams({
+          q: search.value.trim(), minLevel: String(lo), maxLevel: String(hi),
+          limit: '60', includeWe: '0',
+        });
+        const r = await api(`/api/music?${q}`);
+        renderList(r.items || []);
+      } catch (e) { cmdError(e, '搜索曲目'); }
+    };
+    search.oninput = () => { clearTimeout(timer); timer = setTimeout(doSearch, 250); };
+
+    m = modal({
+      title: `选择曲目（定数 ${lo}–${hi}）`,
+      wide: true,
+      body: el('div', null, search, list),
+      footer: [el('button', { class: 'btn ghost', text: '取消', onclick: () => m.close() })],
+    });
+    doSearch();
+    setTimeout(() => search.focus(), 50);
+  }
+
+  function renderRound() {
+    const st = S.state;
+    const cur = st.current;
+    const spec = st.roundSpec || {};
+    clear(phaseCard);
+
+    const header = el('header', null,
+      el('span', { text: st.champion ? '比赛结束' : (spec.name || `第 ${st.roundNo} 轮`) }),
+      el('span', { class: 'spacer' }),
+      el('span', { class: 'pv', text: spec.damage ? `扣血 ${spec.damage.min}–${spec.damage.max}` : '' }),
+    );
+    const body = el('div', { class: 'body' });
+
+    if (st.champion) {
+      body.append(el('div', { class: 'champ', text: `🏆 冠军：${st.champion.name}` }));
+    }
+
+    /*
+     * 并排出局 → 必须先加赛定名次，再进入下一轮。
+     */
+    if (st.tiebreak && !st.tiebreak.done) {
+      body.append(el('div', { class: 'note warn mb12' },
+        el('strong', { text: '本轮有并列出局：' }),
+        '下方并列的选手要在加赛里分出先后（加赛不扣血，只定名次）。加赛打完才能开始下一轮。',
+      ));
+      for (const g of st.tiebreak.groups) {
+        body.append(el('div', { class: 'fs-row mb8' },
+          el('span', { class: 'small bold', text: `并列（出局血量 ${g[0]?.deathHp ?? 0}）：` }),
+          ...g.map((x) => el('span', { class: 'pill', text: x.name })),
+        ));
+      }
+      for (const m of st.tiebreak.matches || []) body.append(renderMatchCard(st, { spec }, m));
+
+      const addTb = el('button', { class: 'btn', text: '开一场加赛' });
+      addTb.onclick = () => withBusy(addTb, async () => {
+        const r = await act('tiebreak/start', {}, '开始加赛');
+        if (r) ok('已开一场加赛（曲目与定数范围沿用本轮）');
+      });
+      const endTb = el('button', { class: 'btn ok', text: '结束加赛' });
+      endTb.onclick = () => withBusy(endTb, async () => {
+        const r = await act('tiebreak/finish', {}, '结束加赛');
+        if (r) ok('加赛已结束，可以开始下一轮');
+      });
+      body.append(el('div', { class: 'fs-row mt12' },
+        addTb, el('span', { class: 'spacer' }), endTb,
+      ));
+      phaseCard.append(header, body);
+      return;
+    }
+
+    // 规则摘要（本轮已结束时不再展示，避免和「开始下一轮」混淆）
+    if (spec.songs && !cur?.done) {
+      const bits = [
+        `${spec.songs} 首`,
+        spec.mode === 'random' ? '系统随机' : (spec.mode === 'select+judge' ? '自选 + 裁判随机' : '自选'),
+        spec.levelRange ? `定数 ${spec.levelRange[0]}–${spec.levelRange[1]}` : '',
+        spec.damage ? `扣血 ${spec.damage.min}–${spec.damage.max}（每低 500 分 +1，封顶）` : '',
+        (spec.avoidRounds || []).length ? `避开第 ${spec.avoidRounds.join(' / ')} 轮对手` : '',
+      ].filter(Boolean);
+      body.append(el('div', { class: 'note mb12', text: bits.join(' · ') }));
+      body.append(el('div', { class: 'small muted mb8', text: '曲目由导播录入：在「随机选曲大屏」抽出谱面后，点每格的「录入曲目」把它抄进来（定数必须落在本轮范围内，同轮不能重复）。' }));
+      if (cur?.doubleId) {
+        const dp = (st.players || []).find((p) => p.id === cur.doubleId);
+        body.append(el('div', { class: 'note mb12' },
+          el('strong', { text: `${dp?.name || '—'} 本轮打两场` }),
+          '：人数为奇数，抽签让这位选手连打两个对手；其中标「特殊局」的那场如果他输了，双方都不掉血。',
+        ));
+      }
+    }
+
+    if (!cur || cur.done) {
+      const startBtn = el('button', {
+        class: 'btn primary',
+        text: st.roundNo >= 2 && cur?.done ? `开始第 ${cur.roundNo + 1} 轮` : '开始本轮',
+      });
+      startBtn.disabled = !st.qualifier?.done || !!st.champion;
+      startBtn.onclick = () => withBusy(startBtn, async () => {
+        const r = await act('round/start', {}, '开始本轮');
+        if (r) {
+          const rel = r.state?.current?.relaxed || [];
+          ok(rel.length ? `已配对（抽签卡死，已放宽第 ${rel.join(' / ')} 轮限制）` : '已配对');
+        }
+      });
+      body.append(el('div', { class: 'fs-row' },
+        startBtn,
+        !st.qualifier?.done ? el('span', { class: 'small muted', text: '先完成并结算海选' }) : null,
+      ));
+      phaseCard.append(header, body);
+      return;
+    }
+
+    // 当前轮：每场一张卡
+    const usedAll = cur.matches.every((m) => m.done);
+    for (const m of cur.matches) {
+      body.append(renderMatchCard(st, cur, m));
+    }
+
+    const finishBtn = el('button', { class: 'btn ok', text: '结束本轮' });
+    finishBtn.disabled = !usedAll;
+    finishBtn.onclick = () => withBusy(finishBtn, async () => {
+      const r = await act('round/finish', {}, '结束本轮');
+      if (!r) return;
+      if (r.state?.champion) ok(`比赛结束，冠军：${r.state.champion.name}`);
+      else ok('本轮已结束，可以开始下一轮');
+    });
+    body.append(el('div', { class: 'fs-row mt12' },
+      !usedAll ? el('span', { class: 'small muted', text: `还有 ${cur.matches.filter((x) => !x.done).length} 场未结算` }) : null,
+      el('span', { class: 'spacer' }),
+      finishBtn,
+    ));
+
+    phaseCard.append(header, body);
+  }
+
+  function nameOf(st, id) {
+    return (st.players || []).find((p) => p.id === id)?.name || '—';
+  }
+
+  function renderMatchCard(st, cur, m) {
+    const spec = st.roundSpec || {};
+    const box = el('div', { class: `match${m.done ? ' done' : ''}${m.mirror ? ' mirror' : ''}` });
+
+    const aName = nameOf(st, m.aId);
+    const bName = m.mirror ? m.mirror.name : nameOf(st, m.bId);
+    const hdr = el('div', { class: 'hdr' },
+      el('span', { class: `a${m.winner === 'a' ? ' win' : ''}`, text: aName }),
+      el('span', { class: 'vs', text: m.mirror ? 'MIRROR' : 'VS' }),
+      el('span', { class: `b${m.winner === 'b' ? ' win' : ''}`, text: bName }),
+      el('span', { class: 'spacer' }),
+      m.tiebreak ? el('span', { class: 'tag P3', text: '加赛' }) : null,
+      m.special ? el('span', { class: 'tag P2', text: '特殊局 · 此人输了不掉血' }) : null,
+      m.done ? el('span', { class: 'tag P2', text: m.specialNoDamage ? '本场未扣血' : `−${m.damage} HP` }) : null,
+    );
+    box.append(hdr);
+
+    // 打两场的人：标明这一场是不是他的「特殊局」
+    if (m.special) {
+      box.append(el('div', { class: 'small muted mb8', text: '特殊局：此人输了双方都不掉血；对手输了照常扣血。' }));
+    }
+
+    // 曲目行
+    m.songs.forEach((s, i) => {
+      const line = el('div', { class: 'songline' });
+      const lv = el('span', { class: 'lv', text: s?.levelText || '—' });
+      const nm = el('span', { class: 'nm', text: s?.musicId ? `${s.name}` : '（待选曲）' });
+      const modeTag = el('span', { class: 'tag', text: s?.mode === 'random' ? '随机' : (s?.mode === 'judge' ? '裁判随机' : '自选') });
+      line.append(el('span', { class: 'small muted', text: `#${i + 1}` }), lv, nm, modeTag);
+
+      if (!m.done) {
+        const pickBtn = el('button', { class: 'btn ghost sm', text: s?.musicId ? '换曲' : '录入曲目' });
+        pickBtn.onclick = () => pickSong(spec.levelRange, async ({ musicId, difficulty }) => {
+          const r = await act('round/song', { matchId: m.id, index: i, musicId, difficulty }, '录入曲目');
+          if (r) ok('曲目已录入');
+        });
+        line.append(pickBtn);
+      }
+      box.append(line);
+    });
+
+    // 分数
+    const scoreWrap = el('div', { class: 'scoreline' });
+    m.songs.forEach((s, i) => {
+      for (const side of ['a', 'b']) {
+        const isMirrorSide = side === 'b' && m.mirror;
+        const who = side === 'a' ? aName : bName;
+        const inp = el('input', {
+          type: 'number', min: 0, max: 10100000, step: 1,
+          value: m.scores?.[side]?.[i] ?? '',
+          placeholder: `第 ${i + 1} 首 · ${who}`,
+          disabled: m.done || !s?.musicId,
+        });
+        inp.onchange = () => act('round/score', {
+          matchId: m.id, side, index: i, value: inp.value === '' ? null : Number(inp.value),
+        }, '录入分数');
+        scoreWrap.append(el('label', null,
+          el('span', { class: 'small', text: `${who}`, style: { maxWidth: '70px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }),
+          inp,
+        ));
+        void isMirrorSide;
+      }
+    });
+    box.append(scoreWrap);
+
+    // 结算 / 撤销
+    const actions = el('div', { class: 'fs-row mt8' });
+    if (m.done) {
+      const totals = `${m.totalA ?? '—'} : ${m.totalB ?? '—'}`;
+      actions.append(el('span', { class: 'small', text: `总分 ${totals}` }));
+      const undo = el('button', { class: 'btn ghost sm', text: '撤销结算' });
+      undo.onclick = () => withBusy(undo, async () => {
+        const r = await act('round/undo', { matchId: m.id }, '撤销结算');
+        if (r) ok('已撤销，血量已回退');
+      });
+      actions.append(undo);
+    } else {
+      const settle = el('button', { class: 'btn sm', text: '结算（算扣血）' });
+      settle.onclick = () => withBusy(settle, async () => {
+        const r = await act('round/settle', { matchId: m.id }, '结算');
+        if (r) ok(`总分 ${r.totalA} : ${r.totalB} · 扣 ${r.damage} 血`);
+      });
+      actions.append(settle);
+    }
+    box.append(actions);
+    return box;
+  }
+
+  // ══════════════════════════════════════════════════════
+  // 4. 血量榜
+  // ══════════════════════════════════════════════════════
+  function renderHp() {
+    const st = S.state || {};
+    const alive = st.alive || [];
+    const out = st.eliminated || [];
+    clear(hpCard);
+
+    const list = el('div', { class: 'hplist' });
+    alive.forEach((p, i) => {
+      const pct = p.hpPct;
+      list.append(el('div', { class: `hprow${pct <= 25 ? ' danger' : pct <= 60 ? ' warn' : ''}` },
+        el('span', { class: 'rk', text: String(p.place ?? i + 1) }),
+        el('span', { class: 'nm', text: p.name }),
+        el('span', { class: 'bar' }, el('i', { style: { width: `${pct}%` } })),
+        el('span', { class: 'v', text: `${p.hp}` }),
+      ));
+    });
+    out.forEach((p) => {
+      list.append(el('div', { class: 'hprow out' },
+        el('span', { class: 'rk', text: p.place ? String(p.place) : '–' }),
+        el('span', { class: 'nm', text: p.name + (p.needsTiebreak ? ' ·并列' : '') }),
+        el('span', { class: 'bar' }, el('i', { style: { width: '0%' } })),
+        el('span', { class: 'v', text: `淘汰 ${Number.isFinite(p.deathHp) ? p.deathHp : 0}` }),
+      ));
+    });
+    if (!alive.length && !out.length) {
+      list.append(el('div', { class: 'dim small', text: '还没有数据' }));
+    }
+
+    hpCard.append(
+      el('header', null,
+        el('span', { text: '血量榜' }),
+        el('span', { class: 'spacer' }),
+        el('span', { class: 'pv', text: `存活 ${alive.length} / ${alive.length + out.length}` }),
+      ),
+      el('div', { class: 'body' }, list),
+    );
+  }
+
+  // ══════════════════════════════════════════════════════
+  // 状态应用
+  // ══════════════════════════════════════════════════════
+  let lastRev = -1;
+  function applyState(state) {
+    if (!state) return;
+    S.state = state;
+    renderSetup();
+    renderRoster();
+    if (state.roundNo === 1 && !state.qualifier?.done) renderQualifier();
+    else if (state.roundNo >= 2 || state.champion || state.roundNo === 1) renderRound();
+    else {
+      clear(phaseCard);
+      phaseCard.append(
+        el('header', null, el('span', { text: '赛程' })),
+        el('div', { class: 'body' },
+          el('div', { class: 'note', text: '先把参赛选手加入名单，然后点「开始海选」。' })),
+      );
+    }
+    renderHp();
+    lastRev = state.revision;
+  }
+
+  async function loadAll() {
+    try {
+      const [st, ents] = await Promise.all([
+        api('/api/firststand/state'),
+        api('/api/entities?kind=player'),
+      ]);
+      S.entities = ents.items || [];
+      applyState(st.state);
+    } catch (e) { cmdError(e, '读取赛事状态'); }
+  }
+
+  window.arcadeWS?.watch?.('firststand.state', (v) => {
+    if (!v || v.revision === lastRev) return;
+    applyState(v);
+  });
+
+  loadAll();
+})();
+</script>
+</body>
+</html>

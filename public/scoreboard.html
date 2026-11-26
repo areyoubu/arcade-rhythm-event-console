@@ -387,11 +387,19 @@
 
   function renderSide(ui2, side) {
     const followMatch = S.state?.source === 'match';
+    const followOffline = S.state?.source === 'offline';
+    const autoDriven = followMatch || followOffline;
     ui2.scoreBig.textContent = String(side?.score ?? 0);
     // 总分制下会是 7 位数，控制页也按位数缩一点
     ui2.scoreBig.style.fontSize = String(side?.score ?? 0).length >= 6 ? '38px' : '';
     const d = side?.pending || 0;
-    if (followMatch) {
+    if (followOffline) {
+      ui2.pendingLine.textContent = side?.isWinner
+        ? '本场获胜'
+        : `跟随线下赛 · ${S.state?.meta || '进行中'}`;
+      ui2.minus.disabled = true;
+      ui2.plus.disabled = true;
+    } else if (followMatch) {
       const m = S.state?.match || {};
       ui2.pendingLine.textContent = side?.isWinner
         ? '本局获胜'
@@ -444,15 +452,20 @@
     renderLog(s.log);
 
     const followMatch = s.source === 'match';
+    const followOffline = s.source === 'offline';
+    const autoDriven = followMatch || followOffline;
     srcChk.checked = followMatch;
-    srcHint.textContent = followMatch
-      ? `当前显示本局聚合分（${s.match?.modeLabel || '总分制'}）；手动 ±1 已停用。`
-      : '当前显示手动比分；勾选后改由比赛页的曲目分数驱动。';
-    if (typeof resetBtn !== 'undefined' && resetBtn) resetBtn.disabled = followMatch;
-    labelInput.disabled = followMatch;
-    labelBtn.disabled = followMatch;
+    srcChk.disabled = followOffline;
+    srcHint.textContent = followOffline
+      ? `当前由线下赛赛程驱动（${s.label || '进行中'} · ${s.meta || ''}）；手动 ±1 已停用。`
+      : (followMatch
+        ? `当前显示本局聚合分（${s.match?.modeLabel || '总分制'}）；手动 ±1 已停用。`
+        : '当前显示手动比分；勾选后改由比赛页的曲目分数驱动。');
+    if (typeof resetBtn !== 'undefined' && resetBtn) resetBtn.disabled = autoDriven;
+    labelInput.disabled = autoDriven;
+    labelBtn.disabled = autoDriven;
     if (document.activeElement !== labelInput) {
-      labelInput.value = followMatch ? (s.match?.name || '') : (s.label || '');
+      labelInput.value = followOffline ? (s.label || '') : (followMatch ? (s.match?.name || '') : (s.label || ''));
     }
 
     // 布局输入框 / 输出尺寸 / URL
@@ -472,11 +485,14 @@
 
     const dL = s.left?.pending || 0;
     const dR = s.right?.pending || 0;
-    const has = !followMatch && (dL !== 0 || dR !== 0);
+    const has = !autoDriven && (dL !== 0 || dR !== 0);
     confirmBtn.disabled = !has;
     cancelBtn.disabled = !has;
     confirmBar.classList.toggle('pending', has);
-    if (followMatch) {
+    if (followOffline) {
+      pendingText.textContent = `比分条跟随线下赛：${s.label || '进行中'} · ${s.meta || ''}`;
+      confirmBtn.textContent = '确认比分';
+    } else if (followMatch) {
       pendingText.textContent = `比分条跟随比赛：${s.match?.name || '本局'} · ${s.match?.modeLabel || '总分制'}`;
       confirmBtn.textContent = '确认比分';
     } else if (has) {

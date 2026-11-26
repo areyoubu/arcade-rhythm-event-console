@@ -29,6 +29,11 @@
   }
   .rp-checks { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding-top: 18px; }
   .rp-level { display: flex; align-items: center; gap: 6px; }
+  .rp-level .num-stepper { flex: 1 1 0; min-width: 88px; min-height: 32px; background: #17181b; }
+  .rp-level .num-stepper > input[type=number] {
+    min-height: 30px; padding: 4px 4px 4px 8px;
+    border: 0; background: transparent; font-family: var(--mono); font-size: 12px;
+  }
   .rp-result { display: flex; gap: 14px; align-items: center; }
   .rp-cover {
     width: 172px; height: 172px; flex: 0 0 auto; object-fit: cover;
@@ -42,6 +47,9 @@
   .rp-tag { font-size: 10.5px; padding: 2px 6px; border: 1px solid var(--border-strong); color: var(--text-dim); border-radius: 2px; }
   .rp-tag.cn { color: #8fc7a2; border-color: #345641; }
   .rp-tag.we { color: #c98bff; border-color: #5b3a78; }
+  .rp-tag.lib { color: #90c4ff; border-color: #2f5c8f; }
+  .rp-lib-hint { font-size: 11.5px; color: var(--text-mute); margin-top: 6px; }
+  .rp-lib-hint.on { color: #90c4ff; }
   .rp-diff { font-family: var(--mono); font-size: 12px; font-weight: 800; color: var(--accent); }
   .rp-spin-status { font-size: 12px; color: var(--text-mute); min-height: 18px; }
   .rp-spin-status.live { color: var(--accent); }
@@ -70,6 +78,7 @@ const page = mount({
 /* ── 顶部说明 ───────────────────────────────────────── */
 page.append(el('section', { class: 'card mb12' },
   el('header', null, el('span', { text: '全屏随机选曲' }), el('span', { class: 'spacer' }),
+    el('a', { class: 'btn ghost sm', href: '/libraries', text: '自定义曲库' }),
     el('a', { class: 'btn ghost sm', href: '/music', text: '曲目库' }),
     el('a', { class: 'btn ghost sm', href: '/match', text: '比赛计分' }),
     el('a', { class: 'btn ghost sm', href: '/outputs', text: '输出与场景' })),
@@ -142,16 +151,27 @@ const previewCard = el('section', { class: 'card' },
 page.append(previewCard);
 
 /* ── 筛选 + 结果 ─────────────────────────────────────── */
-const genreSel = el('select');
-const diffSel = el('select', null,
-  el('option', { value: '', text: '全部难度' }),
-  el('option', { value: 'random', text: '随机难度' }),
-  ...['basic', 'advanced', 'expert', 'master', 'ultima'].map((k) =>
-    el('option', { value: k, text: k.toUpperCase() })),
-  el('option', { value: 'we', text: "WORLD'S END" }),
+let LIBS = [];
+const URL_LIB_ID = new URLSearchParams(location.search).get('library') || '';
+const libSel = el('select', { id: 'libSel' },
+  el('option', { value: '', text: '全部曲目库（全库随机）' }),
 );
+const libHint = el('div', { class: 'rp-lib-hint', text: '' });
+const genreSel = el('select');
 const cnChk = el('input', { type: 'checkbox' });
 const weChk = el('input', { type: 'checkbox' });
+const diffPicker = ui.difficultyPicker({
+  selected: [],
+  includeWe: true,
+  onChange: (arr) => {
+    if (arr.includes('we')) weChk.checked = true;
+  },
+});
+weChk.onchange = () => {
+  if (!weChk.checked && diffPicker.has('we')) {
+    diffPicker.set(diffPicker.get().filter((k) => k !== 'we'), { silent: true });
+  }
+};
 const audioChk = el('input', { type: 'checkbox', checked: true });
 try { audioChk.checked = localStorage.getItem('random.audio') !== '0'; } catch { /* ignore */ }
 audioChk.onchange = () => {
@@ -159,6 +179,14 @@ audioChk.onchange = () => {
 };
 const minLevel = el('input', { type: 'number', min: '1', max: '16', step: '0.1', placeholder: '最低' });
 const maxLevel = el('input', { type: 'number', min: '1', max: '16', step: '0.1', placeholder: '最高' });
+const minLevelBox = ui.numberStepper(minLevel, {
+  step: 0.1, min: 1, max: 16, decimals: 1,
+  fallback: () => (maxLevel.value !== '' ? Number(maxLevel.value) : 14.0),
+});
+const maxLevelBox = ui.numberStepper(maxLevel, {
+  step: 0.1, min: 1, max: 16, decimals: 1,
+  fallback: () => (minLevel.value !== '' ? Number(minLevel.value) : 15.0),
+});
 const spinStatus = el('div', { class: 'rp-spin-status', text: '' });
 const resultBox = el('div', { class: 'rp-empty', text: '还没有随机结果。' });
 const applyRow = el('select', null, [1, 2, 3, 4].map((n) => el('option', { value: String(n - 1), text: `第 ${n} 首` })));
@@ -171,22 +199,42 @@ syncMatchChk.onchange = () => {
 };
 const clearBtn = el('button', { class: 'btn sm ghost', type: 'button', text: '清空大屏', onclick: clearScene });
 
-diffSel.onchange = () => { if (diffSel.value === 'we') weChk.checked = true; };
+function syncLibHint() {
+  const id = libSel.value;
+  const found = LIBS.find((l) => l.id === id);
+  if (found) {
+    libHint.className = 'rp-lib-hint on';
+    libHint.textContent = `已限定曲库「${found.name}」（共 ${found.count} 首 · ${found.source === 'cn' ? '国服定数' : '日服定数'}）：仅从该曲库抽选，分类 / 难度 / 等级范围可继续叠加筛选。`;
+  } else {
+    libHint.className = 'rp-lib-hint';
+    libHint.textContent = LIBS.length
+      ? '当前从全部曲目库随机；也可在上方选择自定义曲库限定线下赛曲池。'
+      : '暂无自定义曲库（可在「自定义曲库」页新建后在此选择）。';
+  }
+}
+libSel.onchange = syncLibHint;
 
 const controlCard = el('section', { class: 'card mb12' },
-  el('header', null, el('span', { text: '随机条件' })),
+  el('header', null,
+    el('span', { text: '随机条件' }),
+    el('span', { class: 'spacer' }),
+    el('button', { class: 'btn ghost sm', type: 'button', text: '刷新曲库', onclick: loadLibraries }),
+    el('a', { class: 'btn ghost sm', href: '/libraries', text: '管理自定义曲库 →' }),
+  ),
   el('div', { class: 'body' },
     el('div', { class: 'rp-filters' },
+      el('div', { class: 'rp-field' }, el('label', { text: '抽选曲库' }), libSel),
       el('div', { class: 'rp-field' }, el('label', { text: '分类' }), genreSel),
-      el('div', { class: 'rp-field' }, el('label', { text: '难度' }), diffSel),
+      el('div', { class: 'rp-field' }, el('label', { text: '难度（可多选，不选=全部）' }), diffPicker.el),
       el('div', { class: 'rp-field' }, el('label', { text: '等级范围' }),
-        el('div', { class: 'rp-level' }, minLevel, el('span', { class: 'muted', text: '–' }), maxLevel)),
+        el('div', { class: 'rp-level' }, minLevelBox, el('span', { class: 'muted', text: '–' }), maxLevelBox)),
       el('div', { class: 'rp-field' }, el('label', { text: '选项' }),
         el('div', { class: 'rp-checks' },
           el('label', { class: 'check' }, cnChk, el('span', { class: 'label', text: '仅国服' })),
           el('label', { class: 'check' }, weChk, el('span', { class: 'label', text: '含 WE' })),
           el('label', { class: 'check' }, audioChk, el('span', { class: 'label', text: '预览音频' })))),
     ),
+    libHint,
     el('div', { class: 'rp-actions' },
       el('button', { class: 'btn primary', type: 'button', text: '开始随机', onclick: spin }),
       clearBtn,
@@ -223,15 +271,37 @@ async function loadMeta() {
   } catch (e) { cmdError(e, '读取曲库分类'); }
 }
 
+let initialLibApplied = false;
+async function loadLibraries() {
+  try {
+    const prev = libSel.value;
+    const r = await api('/api/song-libraries', { quiet: true });
+    LIBS = r?.items || [];
+    clear(libSel);
+    libSel.append(el('option', { value: '', text: '全部曲目库（全库随机）' }));
+    for (const l of LIBS) {
+      const srcLabel = l.source === 'cn' ? '国服定数' : '日服定数';
+      libSel.append(el('option', { value: l.id, text: `${l.name}（${l.count} 首 · ${srcLabel}）` }));
+    }
+    const want = !initialLibApplied && URL_LIB_ID ? URL_LIB_ID : prev;
+    initialLibApplied = true;
+    libSel.value = LIBS.some((l) => l.id === want) ? want : '';
+    syncLibHint();
+  } catch (e) { cmdError(e, '读取自定义曲库'); }
+}
+
 function readFilters() {
   const num = (v) => (v === '' ? null : Number(v));
+  const diffs = diffPicker.get();
   return {
+    libraryId: libSel.value,
     genre: genreSel.value,
-    difficulty: diffSel.value,
+    difficulty: diffs.join(','),
+    difficulties: diffs,
     minLevel: num(minLevel.value),
     maxLevel: num(maxLevel.value),
     cnOnly: cnChk.checked,
-    includeWe: weChk.checked || diffSel.value === 'we',
+    includeWe: weChk.checked || diffs.includes('we'),
   };
 }
 
@@ -314,6 +384,7 @@ function renderResult(state) {
     ? el('img', { class: 'rp-cover', src: p.cover, alt: '', loading: 'lazy' })
     : el('div', { class: 'rp-cover ph', text: '♪' });
   const meta = el('div', { class: 'rp-meta' },
+    state.library?.name ? el('span', { class: 'rp-tag lib', text: `曲库：${state.library.name}` }) : null,
     el('span', { class: `rp-tag ${p.cn ? 'cn' : ''}`, text: p.cn ? '国服' : '日服' }),
     p.genreLabel || p.genre ? el('span', { class: 'rp-tag', text: p.genreLabel || p.genre }) : null,
     p.we ? el('span', { class: 'rp-tag we', text: `WE ${p.weText || ''}`.trim() }) : null,
@@ -385,6 +456,7 @@ arcadeWS.watch('overlay.clients', refreshSource);
 refreshSource();
 
 loadMeta();
+loadLibraries();
 })();
 </script>
 </body>

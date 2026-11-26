@@ -343,11 +343,33 @@ function optLevel(v) {
 }
 
 /**
+ * 解析难度筛选参数（兼容单字符串、逗号分隔字符串与数组）。
+ * 返回合法难度键数组（去重，按 DIFFICULTY_ORDER + we 排序）；空数组表示不限难度。
+ */
+export function parseDifficulties(opts = {}) {
+  const raw = opts?.difficulties !== undefined && opts?.difficulties !== null
+    ? opts.difficulties
+    : opts?.difficulty;
+  const tokens = Array.isArray(raw)
+    ? raw.flatMap((x) => String(x || '').split(','))
+    : String(raw || '').split(',');
+  const set = new Set();
+  for (const t of tokens) {
+    const k = t.trim().toLowerCase();
+    if (!k || k === 'any' || k === 'random' || k === 'all') continue;
+    if (DIFFICULTY_ORDER.includes(k) || k === WE_KEY) set.add(k);
+  }
+  const order = [...DIFFICULTY_ORDER, WE_KEY];
+  return order.filter((k) => set.has(k));
+}
+
+/**
  * 搜索 / 过滤。
  * @param {object} opts
  * @param {string} [opts.q]
  * @param {string} [opts.genre]
- * @param {string} [opts.difficulty] basic..ultima / we
+ * @param {string} [opts.difficulty] basic..ultima / we（支持逗号分隔多选）
+ * @param {string[]} [opts.difficulties] 多选难度数组
  * @param {number} [opts.minLevel]
  * @param {number} [opts.maxLevel]
  * @param {boolean} [opts.includeWe] 是否包含 WORLD'S END 特殊谱面
@@ -360,9 +382,7 @@ export function search(opts = {}) {
   const q = norm(opts.q);
   const genre = String(opts.genre || '').trim();
   const includeWe = !!opts.includeWe;
-  const diff = DIFFICULTY_ORDER.includes(opts.difficulty)
-    ? opts.difficulty
-    : (opts.difficulty === WE_KEY ? WE_KEY : '');
+  const diffs = parseDifficulties(opts);
   const min = optLevel(opts.minLevel);
   const max = optLevel(opts.maxLevel);
   const cnOnly = !!opts.cnOnly;
@@ -370,7 +390,7 @@ export function search(opts = {}) {
   const limit = Math.min(200, Math.max(1, Number(opts.limit) || 60));
   const offset = Math.max(0, Number(opts.offset) || 0);
 
-  const all = filterSongs({ q, genre, diff, min, max, cnOnly, exclude, includeWe });
+  const all = filterSongs({ q, genre, diffs, min, max, cnOnly, exclude, includeWe });
   return {
     total: all.length,
     limit,
@@ -379,31 +399,51 @@ export function search(opts = {}) {
   };
 }
 
-function filterSongs({ q, genre, diff, min, max, cnOnly, exclude, includeWe = false }) {
+function songDiffMatches(s, k, min, max, includeWe) {
+  if (k === WE_KEY) {
+    if (!includeWe || !s.we) return false;
+    if (min !== null && s.we.star < min) return false;
+    if (max !== null && s.we.star > max) return false;
+    return true;
+  }
+  const lv = s.difficulties[k];
+  if (!lv) return false;
+  if (min !== null && lv < min) return false;
+  if (max !== null && lv > max) return false;
+  return true;
+}
+
+function filterSongs({ q, genre, diffs = [], min, max, cnOnly, exclude, includeWe = false }) {
   return db.songs.filter((s) => {
     if (exclude?.has(s.id)) return false;
     if (cnOnly && !s.cn) return false;
     if (genre && s.genre !== genre) return false;
     if (!matchQuery(s, q)) return false;
-    if (diff === WE_KEY) {
-      if (!includeWe || !s.we) return false;
-      if (min !== null && s.we.star < min) return false;
-      if (max !== null && s.we.star > max) return false;
-      return true;
+    if (diffs.length > 0) {
+      return diffs.some((k) => songDiffMatches(s, k, min, max, includeWe));
     }
-    if (!diff && !includeWe && !DIFFICULTY_ORDER.some((k) => s.difficulties[k])) return false;
-    if (diff) {
-      const lv = s.difficulties[diff];
-      if (!lv) return false;
-      if (min !== null && lv < min) return false;
-      if (max !== null && lv > max) return false;
+    if (!includeWe && !DIFFICULTY_ORDER.some((k) => s.difficulties[k])) return false;
+    /*
+     * 没指定难度但给了定数范围：要求**任意一个**可用谱面落在范围内。
+     * 早先这里直接跳过了范围判断，于是 search({minLevel:14.9,maxLevel:15.1})
+     * 会把 14.5 的曲子一起返回（选曲弹窗里会列出根本打不了的谱面）。
+     * random() 早就有这段逻辑（randomDiff），这里补齐，两者口径一致。
+     */
+    if (min !== null || max !== null) {
+      const inRange = DIFFICULTY_ORDER.some((k) => {
+        const lv = s.difficulties[k];
+        return lv && (min === null || lv >= min) && (max === null || lv <= max);
+      });
+      const weInRange = includeWe && s.we
+        && (min === null || s.we.star >= min) && (max === null || s.we.star <= max);
+      if (!inRange && !weInRange) return false;
     }
     return true;
   });
 }
 
 /**
- * 随机选曲。
+ * 随机选曲（支持单选或多选难度）。
  * @returns {{song:object, difficulty:string, level:number}|null}
  */
 export function random(opts = {}) {
@@ -414,44 +454,30 @@ export function random(opts = {}) {
   const q = norm(opts.q);
   const genre = String(opts.genre || '').trim();
   const includeWe = !!opts.includeWe;
-  const requestedWe = opts.difficulty === WE_KEY;
-  if (requestedWe && !includeWe) return null;
-  const requested = DIFFICULTY_ORDER.includes(opts.difficulty)
-    ? opts.difficulty
-    : (requestedWe ? WE_KEY : '');
+  const diffs = parseDifficulties(opts);
+  const onlyWe = diffs.length === 1 && diffs[0] === WE_KEY;
+  if (onlyWe && !includeWe) return null;
   const min = optLevel(opts.minLevel);
   const max = optLevel(opts.maxLevel);
-  // 「全部难度 + 等级范围」时，范围要落在任意可用谱面上；
-  // 否则 filterSongs 在没有指定难度时会忽略 min/max，随机到范围外的曲目。
+  // 「全部难度 + 等级范围」或多选难度时，需要在命中的可用谱面里随机挑一个难度
   const randomDiff = opts.difficulty === 'random'
-    || (!requested && !requestedWe && (min !== null || max !== null));
+    || diffs.length > 1
+    || (diffs.length === 0 && (min !== null || max !== null));
   const cnOnly = !!opts.cnOnly;
 
-  let pool = filterSongs({
-    q, genre, diff: requested, min, max, cnOnly, exclude, includeWe,
+  const pool = filterSongs({
+    q, genre, diffs, min, max, cnOnly, exclude, includeWe,
   });
-  // 「随机难度」时难度本身是变量，等级范围要落在任意一个可用谱面上
-  if (randomDiff && (min !== null || max !== null)) {
-    pool = pool.filter((s) => DIFFICULTY_ORDER.some((k) => {
-      const lv = s.difficulties[k];
-      return lv && (min === null || lv >= min) && (max === null || lv <= max);
-    }) || (includeWe && s.we && (min === null || s.we.star >= min) && (max === null || s.we.star <= max)));
-  }
   // 过滤条件没有可用曲目时明确返回 null；不要偷偷放宽条件
   // （例如勾了「仅国服」却随机到日服限定曲，现场会直接打不了）
   if (!pool.length) return null;
 
   const song = pool[randomInt(pool.length)];
   const available = DIFFICULTY_ORDER.filter((k) => song.difficulties[k]);
-  let difficulty = requested;
+  let difficulty = diffs.length === 1 ? diffs[0] : '';
   if (randomDiff) {
-    const inRange = available.filter((k) => {
-      const lv = song.difficulties[k];
-      return (min === null || lv >= min) && (max === null || lv <= max);
-    });
-    if (includeWe && song.we && (min === null || song.we.star >= min) && (max === null || song.we.star <= max)) {
-      inRange.push(WE_KEY);
-    }
+    const scope = diffs.length > 0 ? diffs : [...DIFFICULTY_ORDER, ...(includeWe ? [WE_KEY] : [])];
+    const inRange = scope.filter((k) => songDiffMatches(song, k, min, max, includeWe));
     const chooseFrom = inRange.length ? inRange : available;
     difficulty = chooseFrom[randomInt(chooseFrom.length)];
   }
